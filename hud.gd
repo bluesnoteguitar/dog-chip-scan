@@ -1,10 +1,18 @@
 extends Control
 var m: Node
 var F: Font
+var SB := {}
+var tk := 0
 func _ready() -> void: F=load("res://assets/font.otf"); set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter=Control.MOUSE_FILTER_IGNORE
-func _process(_d: float) -> void: queue_redraw()
+func _process(_d: float) -> void:
+	tk+=1
+	if tk%2==0 or not m.qte.is_empty(): queue_redraw()
 func panel(r: Rect2, c := Color(.04,.06,.07,.72)) -> void:
-	var s := StyleBoxFlat.new(); s.bg_color=c; s.set_corner_radius_all(10); draw_style_box(s,r)
+	var k := c.to_rgba32()
+	if not SB.has(k):
+		if SB.size()>160: SB.clear()
+		var s := StyleBoxFlat.new(); s.bg_color=c; s.set_corner_radius_all(10); SB[k]=s
+	draw_style_box(SB[k],r)
 func txt(p: Vector2, t: String, sz: int, c := Color(.94,.96,.95), al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.) -> void:
 	if m.touch: t=t.replace("【E】","【抱住】").replace("【1】","【站姿】").replace("【右鍵】","【安撫】").replace("【F】","【零食】").replace("依序按 WASD 或方向鍵","照順序滑動螢幕，或點方向鍵")
 	draw_string(F,p+Vector2(1,2),t,al,w,sz,Color(0,0,0,.55)); draw_string(F,p,t,al,w,sz,c)

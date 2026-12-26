@@ -16,7 +16,7 @@ func setup(k: String) -> void:
 			if par[n]=="" or order.has(par[n]): order.append(n); todo.erase(n)
 	for s in ["R","L"]:
 		curl[s]=[.3,.3,.3,.3,.3]
-	mat=ShaderMaterial.new(); mat.shader=load("res://person.gdshader")
+	mat=ShaderMaterial.new(); mat.shader=load("res://person.gdshader"); mat.set_shader_parameter("ntex",Dog.noise3())
 	var eye := StandardMaterial3D.new(); eye.vertex_color_use_as_albedo=true; eye.roughness=.06
 	for mi: MeshInstance3D in skel.find_children("*","MeshInstance3D",true,false):
 		mi.extra_cull_margin=.5; mi.material_override=eye if String(mi.name).begins_with("Eyes") else mat

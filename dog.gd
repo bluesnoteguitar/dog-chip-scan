@@ -42,28 +42,47 @@ func setup(k: String, shells: int) -> void:
 			if par[n]=="" or order.has(par[n]): order.append(n); todo.erase(n)
 	scl = skel.global_transform.basis.get_scale().x
 	var sh: Shader = load("res://fur.gdshader")
+	var sh0 := sh
+	if get_parent().web: # 網頁版毛髮改用頂點打光
+		sh=Shader.new(); sh.code=sh0.code.replace("render_mode cull_back,","render_mode cull_back, vertex_lighting,").replace("//RIM","EMISSION=(col*.10+vec3(.030,.034,.040)*pow(1.-abs(dot(normalize(NORMAL),VIEW)),1.5))*(.35+shell);")
 	var chain: ShaderMaterial = null
 	var flen: float = FD[k][0]
 	var num: int = clampi(int(shells*clampf(flen/.022,.55,1.25)),4,40)
+	var base_mat: ShaderMaterial
 	for i in range(num,-1,-1):
-		var m := ShaderMaterial.new(); m.shader=sh; m.set_shader_parameter("shell",float(i)/num); m.set_shader_parameter("soft",1. if get_parent().web else 0.)
+		var m := ShaderMaterial.new(); m.shader=sh if i>0 else sh0; m.set_shader_parameter("ntex",noise3()); m.set_shader_parameter("shell",float(i)/num); m.set_shader_parameter("soft",1. if get_parent().web else 0.)
 		m.set_shader_parameter("density",{"golden":520.,"white":430.,"shiba":640.,"black":760.,"tiger":760.}[k])
 		m.set_shader_parameter("curl",{"golden":.45,"white":.95,"shiba":.2,"black":.08,"tiger":.08}[k])
+		if i==0: base_mat=m; continue
 		if chain: m.next_pass=chain
 		chain=m
 	var eye := StandardMaterial3D.new(); eye.vertex_color_use_as_albedo=true; eye.roughness=.04; eye.metallic_specular=.8; eye.clearcoat_enabled=true; eye.clearcoat=1.; eye.clearcoat_roughness=.02
+	if get_parent().web: eye.metallic_specular=.3; eye.clearcoat=.25
 	var mouth := StandardMaterial3D.new(); mouth.vertex_color_use_as_albedo=true; mouth.roughness=.25
 	for mi: MeshInstance3D in skel.find_children("*","MeshInstance3D",true,false):
 		mi.extra_cull_margin=.5
 		var nm := String(mi.name)
 		if nm.begins_with("Muzzle"):
 			var mm := StandardMaterial3D.new(); mm.albedo_color=Color(.09,.11,.16); mm.roughness=.82; mm.metallic_specular=.25; mi.material_override=mm; mi.visible=false; muzzle_mesh=mi; continue
-		mi.material_override = eye if nm.begins_with("Eyes") else (mouth if nm.begins_with("Mouth") else chain)
+		if nm.begins_with("Shell"): # 毛髮層：用低面數外殼，不投影；網頁版另用不含陰影的燈
+			mi.material_override=chain; mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if get_parent().web: mi.layers=2
+			continue
+		mi.material_override = eye if nm.begins_with("Eyes") else (mouth if nm.begins_with("Mouth") else base_mat)
 	pos_t=home(); position=pos_t; big=scl*({"white":.6,"shiba":.85}.get(kind,1.))
 	for l in LEGS:
 		feet[l]={"p":to_global(paw_rest(l)),"from":Vector3.ZERO,"to":Vector3.ZERO,"t":1.0}
 	pose()
 
+static var _n3: ImageTexture3D
+static func noise3() -> ImageTexture3D:
+	if _n3: return _n3
+	var rng := RandomNumberGenerator.new(); rng.seed=7; var im: Array[Image]=[]
+	for z in 32:
+		var b := PackedByteArray(); b.resize(32*32*4)
+		for i in b.size(): b[i]=rng.randi()%256
+		im.append(Image.create_from_data(32,32,false,Image.FORMAT_RGBA8,b))
+	_n3=ImageTexture3D.new(); _n3.create(Image.FORMAT_RGBA8,32,32,32,false,im); return _n3
 func s2l(v: Vector3) -> Vector3: return v*scl
 const SX := .17
 func paw_rest(l: String) -> Vector3:

@@ -30,7 +30,7 @@ p{margin:.25em 0;font-size:18px;line-height:1.7;color:#c3d0ce;max-width:34em}
 <div id="load">
 <h1>掃到晶片了嗎？</h1>
 <p>狗會躲、會咬，飼主只會講風涼話。</p>
-<p>電腦用滑鼠和鍵盤，手機請橫放、用手指玩。第一次載入約 50 MB。</p>
+<p>電腦用滑鼠和鍵盤，手機請橫放、用手指玩。第一次要下載，之後打開會快很多。</p>
 <div id="bar"><div id="fill"></div></div>
 <div id="msg" role="status">載入中</div>
 </div>
@@ -43,8 +43,33 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 const miss=Engine.getMissingFeatures({threads});
 if(miss.length){msg.textContent='這個瀏覽器無法執行遊戲，缺少：'+miss.join('、');}
 else{
- new Engine(cfg).startGame({onProgress(c,t){if(t>0){fill.style.width=(c/t*100)+'%';msg.textContent=c<t?'下載中 '+Math.round(c/1048576)+' / '+Math.round(t/1048576)+' MB':'正在準備場景，第一次會比較久';}}})
- .then(()=>{box.remove();document.getElementById('canvas').focus();},e=>{msg.textContent='載入失敗：'+(e.message||e)+'。請重新整理再試一次。';});
+ // 檔案存進瀏覽器快取：同一版本第二次打開不用再下載
+ const V='@VER@',raw=window.fetch.bind(window);let store=null;
+ const ready=('caches' in window?caches.open('chipscan').then(c=>store=c).catch(()=>{}):Promise.resolve());
+ const get=async(u,o)=>{
+  await ready;const url=new URL(u,location.href),key=url.origin+url.pathname+'?v='+V;
+  if(!store)return raw(key,o);
+  try{const hit=await store.match(key);if(hit)return hit;}catch(e){}
+  const r=await raw(key,o);
+  if(r.ok){const c=r.clone();(async()=>{try{for(const k of await store.keys())if(new URL(k.url).pathname===url.pathname&&k.url!==key)await store.delete(k);await store.put(key,c);}catch(e){}})();}
+  return r;};
+ window.fetch=(u,o)=>{const s=typeof u==='string'?u:(u.url||''+u);return /\.(wasm|pck)$/.test(s.split('?')[0])?get(s,o):raw(u,o);};
+ const engine=new Engine(cfg);
+ // 背景下載第二包
+ const rest=async()=>{for(let n=0;n<6;n++){try{
+   await ready;const total=@REST@,key=new URL('rest.pck?v='+V,location.href).href;let buf=null;
+   const hit=store&&await store.match(key).catch(()=>null);
+   if(hit)buf=new Uint8Array(await hit.arrayBuffer());
+   else{const r=await raw(key);if(!r.ok)throw 0;const rd=r.body.getReader();let p=0;buf=new Uint8Array(total);
+    for(;;){const{done,value}=await rd.read();if(done)break;buf.set(value,p);p+=value.length;window.restState=Math.min(99,Math.floor(p/total*99));}
+    if(p!==total)throw 0;}
+   if(buf.length!==total)throw 0;
+   engine.copyToFS('/tmp/rest.pck',buf);window.restState=100;
+   if(!hit&&store)try{for(const k of await store.keys())if(new URL(k.url).pathname===new URL(key).pathname)await store.delete(k);await store.put(key,new Response(buf));}catch(e){}
+   return;
+  }catch(e){window.restState=-1;await new Promise(k=>setTimeout(k,2000*(n+1)));}}};
+ engine.startGame({onProgress(c,t){if(t>0){fill.style.width=(c/t*100)+'%';msg.textContent=c<t?'下載中 '+Math.round(c/1048576)+' / '+Math.round(t/1048576)+' MB':'正在準備場景';}}})
+ .then(()=>{box.remove();document.getElementById('canvas').focus();rest();},e=>{msg.textContent='載入失敗：'+(e.message||e)+'。請重新整理再試一次。';});
 }
 </script>
 </body>

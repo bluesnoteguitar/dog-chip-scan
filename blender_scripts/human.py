@@ -64,7 +64,7 @@ def owner(name):
     fv=(noise(q*np.array([1,1.6,1]),28,2+len(name))*.0050+noise(q,60,4)*.0018)*(q[:,1]<1.42)
     for n in J: d=np.linalg.norm(q-J[n][1],axis=1); fv+=np.sin(q[:,1]*120+q[:,2]*90)*.0030*np.exp(-(d/.07)**2)
     f[nz]=fv*(1-skinw(q)); G.d+=f.reshape(G.d.shape)
-    v,fc=G.mesh(); cl=mkobj('Cloth',v,fc,28000)
+    v,fc=G.mesh(); cl=mkobj('Cloth',v,fc,13000)
     # head
     fs=.945 if F else 1.; c=V(0,1.625 if not F else 1.612,.015); lo,hi=(-.15,1.30,-.24),(.15,1.80,.22); h_=.0034; g=Grid(lo,hi,h_); K=lambda x,y,z:c+V(x,y,z)*fs
     g.ell(K(0,.035,-.015),V(.076,.092,.096)*fs,.02); g.ell(K(0,-.035,.022),V(.056 if F else .060,.073,.066)*fs,.03); g.cone((0,1.42,-.01),K(0,-.04,-.02),nr*.97,nr*.95,.03)
@@ -93,7 +93,7 @@ def owner(name):
     X=np.meshgrid(*hr.ax,indexing='ij'); pts=np.stack(X,-1).reshape(-1,3); nz=np.nonzero(np.abs(hr.d.ravel())<.02)[0]; f=np.zeros(len(pts),np.float32); q=pts[nz]-c; an=np.arctan2(q[:,0],-q[:,2]+.02); f[nz]=np.sin(an*34+noise(q,30,3)*4)*.0014+noise(q*np.array([1,.3,1]),90,5)*.0014; hr.d+=f.reshape(hr.d.shape)
     skin=g.d.copy()
     for e in(hr,cp,mk): g.d=np.minimum(g.d,e.d)
-    v,fc=g.mesh(); hd=mkobj('Head',v,fc,24000)
+    v,fc=g.mesh(); hd=mkobj('Head',v,fc,11000)
     hs=[]; FJ={}; NL={}
     for n,sg_ in(('R',-1),('L',1)):
         sh,e,w=J[n]; h0=.0021; lo_=np.minimum(np.minimum(sh*.45+e*.55,e),w)-V(.10,.085,.075); hi_=np.maximum(np.maximum(sh*.45+e*.55,e),w)+V(.10,.075,.225); 
@@ -103,8 +103,8 @@ def owner(name):
         else: g.cone(st,w-V(0,0,.030),.0300*am,.0258*am,.01,ys=.90)
         g.cone(w-V(0,0,.035),w,.0258*am,.0235*am,.014,ys=.80); g.ell(w+V(.017*sg_,.010,-.022)*am,V(.009,.008,.010)*am,.010)
         FJ[n],NL[n]=hand(g,w,(0,-.02,1),(0,1,.02),(-sg_,0,0),.90 if F else 1.,.86 if F else 1.)
-        v,fc=g.mesh(); kp=lambda q,w=w: .5+.5*ss(-.02,.05,q[:,2]-w[2])
-        hs.append(mkobj('Hand'+n,v,fc,30000 if P['short'] else 24000,kp))
+        v,fc=g.mesh(); kp=lambda q,w=w: .84+.16*ss(-.04,.03,q[:,2]-w[2])
+        hs.append(mkobj('Hand'+n,v,fc,17000 if P['short'] else 13000))
     B={'hips':((0,.95,0),(0,1.10,0),None,.12),'spine':((0,1.10,0),(0,1.40,0),'hips',.12),'neck':((0,1.44,0),(0,1.54,0),'spine',.05),'head':((0,1.54,0),(0,1.70,0),'neck',.09)}
     for n in J: a,e,w=J[n]; B['ua'+n]=(a,e,'spine',.05);B['fa'+n]=(e,w,'ua'+n,.04);B['el'+n]=(e,e+V(0,0,-.05),'ua'+n,.03);B['ft'+n]=(e*.5+w*.5,w,'fa'+n,.03);B['ha'+n]=(w,w+V(0,-.002,.085),'ft'+n,.03)
     for n in J:

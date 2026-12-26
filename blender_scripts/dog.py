@@ -100,14 +100,14 @@ def build(name):
     import scipy.sparse as sp, scipy.sparse.csgraph as cg
     A=sp.coo_matrix((np.ones(len(f)*2),(np.r_[f[:,0],f[:,1]],np.r_[f[:,1],f[:,2]])),(len(v),)*2); _,lab=cg.connected_components(A,False); big=np.bincount(lab).argmax(); f=f[lab[f[:,0]]==big]; u,inv=np.unique(f,return_inverse=True); v=v[u]; f=inv.reshape(-1,3).astype(int)
     keep=lambda q: np.clip(1-np.linalg.norm(q-h(-.09,.02),axis=1)/.17,0,1)**.6
-    body=mkobj('Body',v,f,34000,keep)
+    body=mkobj('Body',v,f,30000,keep); shb=mkobj('ShellB',v,f,12500,lambda q: .25+.75*keep(q))
     # jaw
     g2=Grid(V(m2[0]-.05,ym-.08,-.06),V(H[0]+.03,ym+.02,.06),.0022)
     j2=V(m2[0]+.010,ym-.0150*hs,0)
     g2.cone(h(-.040,-.030),j2,.024*hs,.0145*hs*mt,.01,zs=.95)
     for sg in(1,-1): g2.cone(h(-.045,-.024,0.022*sg),j2+V(.004,.003,.004*sg),.014*hs,.0105*hs*mt,.014)
     sl,X,Y,Z=g2.win(g2.lo,g2.lo+g2.n*g2.h); g2.put(sl,-(Y-(ym-.0025-.004*np.cos(np.clip((X-m2[0])/(.10),0,1)*3.1)))+0*X*Z,.004,'sub')
-    v,f=g2.mesh(); jaw=mkobj('Jaw',v,f,5000)
+    v,f=g2.mesh(); jaw=mkobj('Jaw',v,f,3500); shj=mkobj('ShellJ',v,f,1300)
     # ---------- colours
     C=lambda s:np.array([(int(s[i:i+2],16)/255)**2.2 for i in(0,2,4)])
     def paint(q,nr,isjaw):
@@ -155,7 +155,7 @@ def build(name):
         a,e,wr,pw=legs['h'+sd]; B['h1'+sd]=rb(a,e,'hips',.05);B['h2'+sd]=rb(e,wr,'h1'+sd,.03);B['h3'+sd]=rb(wr,pw+V(.004,.012,0),'h2'+sd,.019);B['h4'+sd]=rb(pw+V(.004,.006,0),pw+V(-.045,-.004,0),'h3'+sd,.017)
     for i in range(4): B['tail%d'%(i+1)]=rb(tp[i],tp[i+1],'hips' if i==0 else 'tail%d'%i,tr[i])
     names=list(B); arm=armature(B); ji=names.index('jaw')
-    for o,isj in((body,0),(jaw,1)):
+    for o,isj in((body,0),(jaw,1),(shb,0),(shj,1)):
         q=verts(o); nr=vnorm(o); c,fl=paint(q,nr,isj); setdata(o,c,fl/.06,'Fur')
         if isj: W=np.zeros((len(q),len(names))); W[:,ji]=1
         else:

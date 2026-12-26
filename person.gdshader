@@ -1,9 +1,8 @@
 shader_type spatial;
 uniform vec3 skin:source_color=vec3(.78,.56,.43); uniform vec3 shirt:source_color=vec3(.2,.3,.45); uniform vec3 shirt2:source_color=vec3(.2,.3,.45); uniform vec3 hair:source_color=vec3(.03,.025,.02); uniform vec3 mask:source_color=vec3(.45,.68,.80); uniform vec3 cap:source_color=vec3(.12,.14,.18); uniform float plaid=0.;
 varying vec3 rest;
-float h31(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
-float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
- return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+uniform sampler3D ntex : repeat_enable, filter_linear;
+float vn(vec3 p){ return textureLod(ntex,p/32.,0.).r; }
 void vertex(){ rest=vec3(UV.x,UV.y,UV2.x); }
 void fragment(){
  float s=COLOR.r,g=COLOR.g,b=COLOR.b; float iscap=min(s,b), ismask=min(g,b)*(1.-s), ish=b*(1.-s)*(1.-g), isp=g*(1.-b), iss=s*(1.-b)*(1.-g);
@@ -16,5 +15,5 @@ void fragment(){
  float nail=smoothstep(.35,.65,COLOR.a)*(1.-cl); c=mix(c,skin*vec3(1.10,1.02,1.04)+vec3(.05,.03,.035),nail);
  ALBEDO=c; ROUGHNESS=mix(mix(.52,.22,nail),.93,cl); SPECULAR=mix(.4,.15,cl); 
  SSS_STRENGTH=mix(.18,0.,cl);
- vec3 e=vec3(vn(rest*700.+3.),vn(rest*700.+9.),n)-.5; NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(e*mix(.16,.30,cl),0.)).xyz);
+ vec3 e=textureLod(ntex,rest*700./32.,0.).gba-.5; NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(e*mix(.16,.30,cl),0.)).xyz);
 }
