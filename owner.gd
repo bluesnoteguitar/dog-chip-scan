@@ -1,6 +1,6 @@
 extends Node3D
 class_name DogOwner
-var RATE := 8 if OS.has_feature("web") else 4
+var RATE := 8 if OS.has_feature("web") else 4 # 手機在 main.gd 不另外設定
 var skel: Skeleton3D; var ids := {}; var par := {}; var rest := {}; var order: Array[String]=[]; var G := {}
 var stance := "hold"; var post := "stand"; var blend := 1.0; var from := {}; var tr := {}; var pole := {}; var pfrom := {}
 var lean := .2; var twist := 0.; var time := 0.0; var look := Vector3(0,1.1,.4); var hy := 0.0; var hp := .3; var mat: ShaderMaterial; var female := false; var belly := 0.; var phone: Node3D; var talk := 0.; var kind := "m1"; var hurt := 0.; var curl := {}; var el := {}; var tgt_el := {}; var dog_: Dog; var tick_n := 0

@@ -44,7 +44,7 @@ func setup(k: String, shells: int) -> void:
 	var sh: Shader = load("res://fur.gdshader")
 	var chain: ShaderMaterial = null
 	var flen: float = FD[k][0]
-	var num: int = clampi(int(shells*clampf(flen/.022,.55,1.25)),6,40)
+	var num: int = clampi(int(shells*clampf(flen/.022,.55,1.25)),4,40)
 	for i in range(num,-1,-1):
 		var m := ShaderMaterial.new(); m.shader=sh; m.set_shader_parameter("shell",float(i)/num); m.set_shader_parameter("soft",1. if get_parent().web else 0.)
 		m.set_shader_parameter("density",{"golden":520.,"white":430.,"shiba":640.,"black":760.,"tiger":760.}[k])

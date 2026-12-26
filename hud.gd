@@ -6,6 +6,7 @@ func _process(_d: float) -> void: queue_redraw()
 func panel(r: Rect2, c := Color(.04,.06,.07,.72)) -> void:
 	var s := StyleBoxFlat.new(); s.bg_color=c; s.set_corner_radius_all(10); draw_style_box(s,r)
 func txt(p: Vector2, t: String, sz: int, c := Color(.94,.96,.95), al := HORIZONTAL_ALIGNMENT_LEFT, w := -1.) -> void:
+	if m.touch: t=t.replace("【E】","【抱住】").replace("【1】","【站姿】").replace("【右鍵】","【安撫】").replace("【F】","【零食】").replace("依序按 WASD 或方向鍵","照順序滑動螢幕，或點方向鍵")
 	draw_string(F,p+Vector2(1,2),t,al,w,sz,Color(0,0,0,.55)); draw_string(F,p,t,al,w,sz,c)
 func bar(p: Vector2, w: float, v: float, c: Color, label: String, note: String) -> void:
 	txt(p+Vector2(0,-8),label,19); txt(p+Vector2(0,-8),note,17,c.lightened(.3),HORIZONTAL_ALIGNMENT_RIGHT,w)
@@ -39,8 +40,8 @@ func _draw() -> void:
 		if v>=1.: draw_circle(q+pp[i],5,col)
 	txt(Vector2(42,S.y-36),"上方為遠側，下方為你這一側",14,Color(.7,.75,.75))
 	var ks := ["左鍵 掃描　右鍵 安撫　空白 縮手　F 零食　M 嘴套　N 判定無晶片","E 拜託飼主抱住　1 站姿　2 坐姿　3 側躺　A/D 移動　WASD 閃咬"]
-	panel(Rect2(S.x-590,S.y-84,566,62))
-	for i in 2: txt(Vector2(S.x-574,S.y-58+i*26),ks[i],17,Color(.85,.9,.9))
+	if not m.touch: panel(Rect2(S.x-590,S.y-84,566,62))
+	for i in (0 if m.touch else 2): txt(Vector2(S.x-574,S.y-58+i*26),ks[i],17,Color(.85,.9,.9))
 	if m.say_t>0:
 		var a: float=clampf(m.say_t*2,0,1); var w := F.get_string_size(m.say,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x; panel(Rect2(S.x/2-w/2-24,S.y-162,w+48,52),Color(.03,.04,.05,.78*a)); txt(Vector2(S.x/2-w/2,S.y-127),m.say,26,Color(1,.97,.88,a))
 	if m.thought_t>0 and m.thought_t<3.2:
@@ -56,11 +57,11 @@ func _draw() -> void:
 
 # 閃咬 QTE 畫面
 func _qte(S: Vector2) -> void:
-	var Q: Dictionary=m.qte; var c := Vector2(S.x/2,S.y*.74); var n: int=Q.keys.size(); var u := 104.; var fr: float=clampf(Q.t/Q.T,0,1); var x0: float = c.x-(n-1)*(u+16)/2+sin(m.time*70)*9*m.qflash
+	var Q: Dictionary=m.qte; var c := Vector2(S.x/2,S.y*.74) if not m.touch else Vector2((S.x-290)/2,S.y*.66); var n: int=Q.keys.size(); var u := 104. if not m.touch else 82.; var fr: float=clampf(Q.t/Q.T,0,1); var x0: float = c.x-(n-1)*(u+16)/2+sin(m.time*70)*9*m.qflash
 	draw_rect(Rect2(0,0,S.x,S.y*.09),Color(0,0,0,.85)); draw_rect(Rect2(0,S.y*.91,S.x,S.y*.09),Color(0,0,0,.85))
 	var owner_q: bool=Q.who=="owner"
 	panel(Rect2(c.x-maxf(n*(u+16),560)/2-34,c.y-162,maxf(n*(u+16),560)+68,u+212),Color(.02,.03,.04,.62))
-	txt(Vector2(0,c.y-104),"牠要咬飼主！幫忙拉開" if owner_q else "閃開！",50,Color(1,.36,.24) if not owner_q else Color(1,.66,.25),HORIZONTAL_ALIGNMENT_CENTER,S.x)
+	txt(Vector2(0,c.y-104),"牠要咬飼主！幫忙拉開" if owner_q else "閃開！",50,Color(1,.36,.24) if not owner_q else Color(1,.66,.25),HORIZONTAL_ALIGNMENT_CENTER,c.x*2)
 	for i in n:
 		var p := Vector2(x0+i*(u+16),c.y); var done: bool=i<Q.i; var cur: bool=i==Q.i; var s := u*(1.12+.04*sin(m.time*14) if cur else 1.)
 		var bg := Color(.12,.55,.40,.95) if done else (Color(.96,.95,.90,.97) if cur else Color(.07,.09,.10,.86))
@@ -68,6 +69,7 @@ func _qte(S: Vector2) -> void:
 		var sb := StyleBoxFlat.new(); sb.bg_color=bg; sb.set_corner_radius_all(14); draw_style_box(sb,Rect2(p-Vector2(s,s)/2,Vector2(s,s)))
 		var ink := Color(.08,.1,.11) if cur else Color(.95,.97,.96,.95 if done else .75); var a: float=[-PI/2,0.,PI/2,PI][Q.keys[i]]; var o := p+Vector2(0,-10); var P := PackedVector2Array()
 		for v in [Vector2(28,0),Vector2(2,-25),Vector2(2,-10),Vector2(-26,-10),Vector2(-26,10),Vector2(2,10),Vector2(2,25)]: P.append(o+v.rotated(a))
-		draw_colored_polygon(P,ink); draw_string(F,p+Vector2(-s/2,s/2-9),["W","D","S","A"][Q.keys[i]],HORIZONTAL_ALIGNMENT_CENTER,s,19,Color(ink,.8))
+		draw_colored_polygon(P,ink)
+		if not m.touch: draw_string(F,p+Vector2(-s/2,s/2-9),["W","D","S","A"][Q.keys[i]],HORIZONTAL_ALIGNMENT_CENTER,s,19,Color(ink,.8))
 	var w := 460.; var b := Vector2(c.x-w/2,c.y+u*.5+30); panel(Rect2(b,Vector2(w,14)),Color(1,1,1,.18)); panel(Rect2(b,Vector2(maxf(w*fr,4),14)),Color(.98,.80,.30) if fr>.35 else Color(1,.3,.2))
-	txt(Vector2(0,b.y+44),"依序按 WASD 或方向鍵　　失誤 %d / 3" % Q.err,20,Color(.92,.94,.94),HORIZONTAL_ALIGNMENT_CENTER,S.x)
+	txt(Vector2(0,b.y+44),"依序按 WASD 或方向鍵　　失誤 %d / 3" % Q.err,20,Color(.92,.94,.94),HORIZONTAL_ALIGNMENT_CENTER,c.x*2)
