@@ -24,9 +24,8 @@ var led: OmniLight3D; var hud: Control; var menu: Control; var players := {}; va
 func _ready() -> void:
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 1 : 0",true)).begins_with("1"): touch=true
 	if web: shells=12
-	if web and not touch: get_viewport().scaling_3d_scale=clampf(1080./maxf(1.,DisplayServer.window_get_size().y),.45,1.)
 	if touch: # 手機：介面放大、降低 3D 解析度與毛髮層數
-		shells=6; get_viewport().positional_shadow_atlas_size=1024; var win := get_window(); win.content_scale_size=Vector2i(996,560); get_viewport().scaling_3d_scale=clampf(560./maxf(1.,DisplayServer.window_get_size().y),.36,1.); get_viewport().msaa_3d=Viewport.MSAA_DISABLED
+		shells=6; get_viewport().positional_shadow_atlas_size=1024; var win := get_window(); win.content_scale_size=Vector2i(996,560); get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 	more=not web or ResourceLoader.exists("res://assets/dog_tiger.glb")
 	randomize(); _world(); _hands(); _audio()
 	ui=CanvasLayer.new(); add_child(ui); hud=load("res://hud.gd").new(); hud.m=self; ui.add_child(hud)
@@ -169,6 +168,7 @@ func _more_tick(rdt: float) -> void:
 		if more_do.is_valid(): var f := more_do; more_do=Callable(); f.call()
 	elif more_do.is_valid() and wait_l: wait_l.text="下載中斷，重新連線中" if st<0 else "其他狗狗和場地下載中 %d%%" % st
 var wait_l: Label
+var res_q := 1.; var res_up := 3 # res_up：避免在兩個解析度之間來回跳
 func _gate(f: Callable, core: bool) -> bool:
 	# 回傳 true 代表要先等背景下載
 	if more or core: return false
@@ -340,10 +340,12 @@ func _process(dt: float) -> void:
 	pant_p.global_position=dog.nose(); pant_p.volume_db=lerpf(pant_p.volume_db,-7. if dog.jaw_t>.15 and dog.state=="idle" and dog.treat_t<=0 else -60.,1-exp(-5*dt))
 	if web and mode!="menu": # 依實際幀數自動調整解析度
 		fps_t+=rdt
-		if fps_t>2.5:
-			fps_t=0; var f := Engine.get_frames_per_second(); var vp3 := get_viewport()
-			if f<27: vp3.scaling_3d_scale=maxf(.34,vp3.scaling_3d_scale-.08)
-			elif f>50: vp3.scaling_3d_scale=minf(.85 if touch else 1.,vp3.scaling_3d_scale+.04)
+		if fps_t>2.5: # 不用 scaling_3d_scale：在瀏覽器會讓每格多等約 30 毫秒，改調整畫布像素數
+			fps_t=0; var f := Engine.get_frames_per_second(); var q := res_q
+			if f<40: q=maxf(.55,q-(.15 if f<25 else .08))
+			elif f>57 and res_up>0: q=minf(1.,q+.08)
+			if q<res_q: res_up-=1
+			if not is_equal_approx(q,res_q) and OS.has_feature("web"): res_q=q; JavaScriptBridge.eval("window.setRes&&setRes(%.2f)" % q,true)
 	if web and amb: # 網頁版沒有自動壓低，手動處理
 		var talking: bool=vp!=null and is_instance_valid(vp) and vp.playing; duck=lerpf(duck,-10. if talking else 0.,1-exp(-7*dt)); amb.volume_db=duck; pant_p.volume_db=minf(pant_p.volume_db,-9.+duck)
 	dt=rdt

@@ -40,6 +40,10 @@ const cfg=$GODOT_CONFIG,threads=$GODOT_THREADS_ENABLED;
 const box=document.getElementById('load'),fill=document.getElementById('fill'),msg=document.getElementById('msg');
 if(matchMedia('(pointer: coarse)').matches){const go=()=>{const e=document.documentElement;if(!document.fullscreenElement&&e.requestFullscreen)e.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{});};document.addEventListener('touchend',go,{once:true});}
 document.addEventListener('contextmenu',e=>e.preventDefault());
+// 畫布像素上限：電腦 1440 線、手機 800 線；遊戲會依實際幀數再調降
+const rdpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio'),phone=matchMedia('(pointer: coarse)').matches;let resQ=1;
+window.setRes=q=>{resQ=q;};
+Object.defineProperty(window,'devicePixelRatio',{configurable:true,get(){const r=rdpr.get.call(window),h=Math.max(1,Math.min(innerHeight,phone?innerWidth:1e9)*r);return r*Math.min(1,(phone?800:1440)/h)*resQ;}});
 const miss=Engine.getMissingFeatures({threads});
 if(miss.length){msg.textContent='這個瀏覽器無法執行遊戲，缺少：'+miss.join('、');}
 else{
