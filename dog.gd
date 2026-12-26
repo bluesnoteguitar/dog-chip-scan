@@ -4,6 +4,7 @@ signal sfx(name: String, pos: Vector3, vol: float)
 signal bite_result(hit: bool)
 signal owner_bit()
 signal eyeing_owner()
+signal qte_start(who: String)
 const TABLE_Y := 0.82
 const FD := {"golden":[.030,.145,.115],"black":[.010,.115,.085],"white":[.036,.105,.092],"shiba":[.020,.122,.098],"tiger":[.011,.122,.09]}
 var skel: Skeleton3D
@@ -20,7 +21,7 @@ var look_at_p := Vector3(-1.2,1.3,.3); var look_timer := 0.0; var shake := 0.0; 
 var hand := Vector3(9,9,9); var lunge := 0.0; var bit := false; var pant := 0.0; var squirm := 0.0
 var feet := {}; var hair_mats: Array[ShaderMaterial] = []
 const LEGS := ["fL","fR","hL","hR"]
-var inst: Node3D; var post := "stand"; var sit := 0.0; var lat := 0.0; var muzzled := false; var muzzle_mesh: MeshInstance3D; var tgt := "hand"; var owner_pt := Vector3(-.2,1.2,-.3); var owner_cool := 3.0; var pet_acc := 0.0; var big := 1.0
+var inst: Node3D; var post := "stand"; var sit := 0.0; var lat := 0.0; var muzzled := false; var muzzle_mesh: MeshInstance3D; var qte_ok := false; var qte_on := false; var tgt := "hand"; var owner_pt := Vector3(-.2,1.2,-.3); var owner_cool := 3.0; var pet_acc := 0.0; var big := 1.0
 func home() -> Vector3: return Vector3(.03,TABLE_Y,-.13 if post!="lat" else -.15)
 func stab() -> float: return {"stand":1.,"sit":.6,"lat":.3}[post]
 func set_post(p: String) -> void:
@@ -160,22 +161,27 @@ func tick(dt: float, hand_p: Vector3, hand_v: float, petting: bool, active: bool
 		"warn":
 			var aim := hand if tgt=="hand" else owner_pt; look_at_p=look_at_p.lerp(aim,1-exp(-9*dt)); ear_t=1; jaw_t=(.10+.05*sin(time*38))*(.2 if muzzled else 1.); shake=.0025; crouch_t=.03*float(post=="stand")
 			pet_acc=pet_acc+dt if petting else 0.
-			if tgt=="hand" and prox>.33 and st_t>.35: _calm_down()
-			elif tgt=="owner" and (pet_acc>.45 or treat_t>0): _calm_down(); owner_cool=randf_range(9,15)
+			if tgt=="owner" and (pet_acc>.45 or treat_t>0): _calm_down(); owner_cool=randf_range(9,15)
+			elif st_t>warn_time() and not muzzled: state="qte"; st_t=0; qte_start.emit(tgt)
 			elif st_t>warn_time(): state="lunge"; st_t=0; bit=false; sfx.emit("snap" if muzzled else "snarl",nose(),0.)
+		"qte": # 慢動作撲咬，等玩家輸入指令
+			var aim2 := hand if tgt=="hand" else owner_pt; look_at_p=look_at_p.lerp(aim2,1-exp(-22*dt)); lunge=minf(.45,lunge+dt*1.1); jaw_t=.85; ear_t=1; shake=.003
 		"lunge":
 			look_at_p=look_at_p.lerp(hand if tgt=="hand" else owner_pt,1-exp(-14*dt)); lunge=minf(1,lunge+dt*7.5); jaw_t=(1.0 if st_t<.17 else 0.0)*(.08 if muzzled else 1.)
-			if not bit and st_t>.09 and st_t<.26 and tgt=="hand" and nose().distance_to(hand)<.105: bit=true; bite_result.emit(true)
-			if not bit and tgt=="owner" and st_t>.13: bit=true; owner_bit.emit(); owner_cool=randf_range(16,26)
+			if not bit and st_t>.09 and st_t<.26 and tgt=="hand" and ((nose().distance_to(hand)<.105 and not qte_on) or (qte_on and not qte_ok)): bit=true; bite_result.emit(true)
+			if not bit and tgt=="owner" and st_t>.13 and not (qte_on and qte_ok): bit=true; owner_bit.emit(); owner_cool=randf_range(16,26)
 			if st_t>.32:
 				if not bit: bite_result.emit(false); stress=maxf(0,stress-.08)
-				state="recover"; st_t=0
+				state="recover"; st_t=0; qte_on=false
 		"recover":
 			lunge=move_toward(lunge,0,dt*3.5); jaw_t=.08
-			if st_t>.7: _calm_down(); tgt="hand"; cool=randf_range(3.2,6.)*(1.7-fierce*.8)
-	if state!="lunge" and state!="recover": lunge=move_toward(lunge,0,dt*4)
+			if st_t>.7: _calm_down(); tgt="hand"; cool=randf_range(4.,7.)*(1.7-fierce*.8)
+	if not state in ["lunge","recover","qte"]: lunge=move_toward(lunge,0,dt*4)
 	_motion(dt)
-func warn_time() -> float: return 1.7 if tgt=="owner" else lerpf(1.05,.62,clampf(fierce*.6+stress*.4,0,1))
+func warn_time() -> float: return 1.3 if tgt=="owner" else lerpf(.65,.40,clampf(fierce*.6+stress*.4,0,1))
+func qte_end(ok: bool) -> void:
+	if state!="qte": return
+	qte_on=true; qte_ok=ok; state="lunge"; st_t=0; bit=false; sfx.emit("snarl",nose(),2.)
 func _calm_down() -> void:
 	state="idle"; st_t=0; ear_t=.4*stress; jaw_t=0; shake=0; cool=maxf(cool,1.6); crouch_t=0
 func _idle(dt: float, prox: float, active: bool, near_head: bool) -> void:
@@ -220,15 +226,15 @@ func _motion(dt: float) -> void:
 	# head aim
 	var inv := skel.global_transform.affine_inverse(); var lp := inv*look_at_p
 	var base: Vector3 = rest["neck2"].origin if G.is_empty() else (G["neck1"] as Transform3D).origin
-	var d := lp-base; if state!="lunge" and state!="warn" : d=lp-rest["head"].origin
+	var d := lp-base; if not state in ["lunge","warn","qte"]: d=lp-rest["head"].origin
 	d=d.normalized()
 	var lim := 1.15 if held else 2.35
-	if state=="lunge" or state=="warn": lim= (1.75-.35*grip)*(1. if post=="stand" else .8) if held else 2.6
-	var cen := -.34*lat; lim=lerpf(lim,.75 if state=="lunge" or state=="warn" else .22,lat)
+	if state in ["lunge","warn","qte"]: lim= (1.75-.35*grip)*(1. if post=="stand" else .8) if held else 2.6
+	var cen := -.34*lat; lim=lerpf(lim,.75 if state in ["lunge","warn","qte"] else .22,lat)
 	hy_t=clampf(atan2(d.z,-d.x),cen-lim,cen+lim); hp_t=clampf(-asin(clampf(d.y,-1,1)),lerpf(-.75,-.1,lat),lerpf(.95,.45,lat))
-	var hs := 22. if state=="lunge" else (9. if state=="warn" else 4.5)
+	var hs := 22. if state in ["lunge","qte"] else (9. if state=="warn" else 4.5)
 	hy=lerpf(hy,hy_t,1-exp(-hs*dt)); hp=lerpf(hp,hp_t,1-exp(-hs*dt))
-	cy_t=clampf(hy*.28,-.55,.55)*(1. if state in ["lunge","warn"] else .35)*(.5 if held else 1.); cy=lerpf(cy,cy_t,1-exp(-hs*dt))
+	cy_t=clampf(hy*.28,-.55,.55)*(1. if state in ["lunge","warn","qte"] else .35)*(.5 if held else 1.); cy=lerpf(cy,cy_t,1-exp(-hs*dt))
 	jaw=lerpf(jaw,jaw_t,1-exp(-26*dt)); ear=lerpf(ear,ear_t,1-exp(-8*dt))
 	wag=lerpf(wag,(1.-stress*1.7) if stress<.6 else -.4,1-exp(-3*dt))
 	var off := Vector3(0,-crouch/scl*(1.-lat),0)

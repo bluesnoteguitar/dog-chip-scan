@@ -18,7 +18,7 @@ var left := 75.; var hp := 3; var treats := 3; var cover: Array[float]=[0.,0.,0.
 var say := ""; var say_t := 0.; var flash := 0.; var time := 0.; var toofast := 0.; var rehold := 0.; var phone := 0.; var slip_at := .2; var next_phone := 20.
 var scanning := false; var petting := false; var cur := Vector2(800,450); var results: Array=[]; var bites := 0; var total_bites := 0
 var cam: Camera3D; var camx := 0.; var hand: Node3D; var lhand: Node3D; var hpos := Vector3(.3,1.2,.45); var hvel := 0.; var hvis := Vector3(.3,1.2,.45); var hn := Vector3.UP; var hdepth := .8; var lpos := Vector3(-.45,.95,.75); var retract := 0.; var recoil := 0.
-var led: OmniLight3D; var hud: Control; var menu: Control; var players := {}; var pant_p: AudioStreamPlayer3D; var shells := 20; var trauma := 0.; var env := ""; var env_sel := "tour"; var env_node: Node3D; var wenv: Environment; var amb: AudioStreamPlayer; var need := 0; var asks := 0; var next_chat := 8.; var bag: Array=[]; var muzzle_t := 0.; var who := "m1"; var order_w: Array=[]; var obites := 0; var total_ob := 0; var post_w := ""; var post_wt := 0.; var thought := ""; var thought_t := 0.; var vol := 1; var vp: AudioStreamPlayer3D; var teach_post := "stand"; var rv: AudioEffectReverb; var auto := ""; var done_t := 0.; var ui: CanvasLayer; var lp: SubViewport
+var led: OmniLight3D; var hud: Control; var menu: Control; var players := {}; var pant_p: AudioStreamPlayer3D; var shells := 20; var trauma := 0.; var env := ""; var env_sel := "tour"; var env_node: Node3D; var wenv: Environment; var amb: AudioStreamPlayer; var need := 0; var asks := 0; var next_chat := 8.; var bag: Array=[]; var muzzle_t := 0.; var who := "m1"; var order_w: Array=[]; var obites := 0; var total_ob := 0; var post_w := ""; var post_wt := 0.; var thought := ""; var thought_t := 0.; var vol := 1; var vp: AudioStreamPlayer3D; var teach_post := "stand"; var qte := {}; var dodges := 0; var slow := 1.; var qflash := 0.; var rv: AudioEffectReverb; var auto := ""; var done_t := 0.; var ui: CanvasLayer; var lp: SubViewport
 
 func _ready() -> void:
 	if web: shells=12
@@ -117,8 +117,8 @@ func spawn(i: int) -> void:
 	who=order_w[i%order_w.size()]; owner_=DogOwner.new(); add_child(owner_); owner_.setup(who)
 	var f: Array=FITS[who].pick_random(); owner_.outfit({"shirt":f[0],"shirt2":f[1],"plaid":f[2],"cap":[Color("20262e"),Color("5a5148"),Color("7b2424")].pick_random(),"mask":[Color("7fb2cf"),Color("e8ecec"),Color("2a2c30"),Color("d9a5b0")].pick_random(),"skin":[Color("c79272"),Color("b98263"),Color("d2a283")].pick_random(),"hair":{"m1":Color("0f0c0a"),"m2":Color("77736e"),"f1":Color("1c120c"),"f2":Color("3a2114")}[who]})
 	dog=Dog.new(); add_child(dog); dog.setup(case_.kind,shells); dog.skittish=case_.sk; dog.fierce=case_.fi; dog.nervous=case_.nv; dog.stress=.08+.25*case_.nv; dog.grip=1.-.35*case_.slip
-	dog.sfx.connect(sfx); dog.bite_result.connect(_bite); dog.owner_bit.connect(_owner_bit); dog.eyeing_owner.connect(func(): speak("飼主：「牠幹嘛這樣看我？」",1.8))
-	need=0; asks=0; obites=0; muzzle_t=0; post_wt=0; next_chat=randf_range(5,8); thought_t=0; owner_.set_stance("hold","stand"); owner_.blend=1.
+	dog.sfx.connect(sfx); dog.bite_result.connect(_bite); dog.owner_bit.connect(_owner_bit); dog.qte_start.connect(_qte_start); dog.eyeing_owner.connect(func(): speak("飼主：「牠幹嘛這樣看我？」",1.8))
+	need=0; asks=0; obites=0; dodges=0; qte={}; slow=1.; muzzle_t=0; post_wt=0; next_chat=randf_range(5,8); thought_t=0; owner_.set_stance("hold","stand"); owner_.blend=1.
 	left=case_.time; cover=[0.,0.,0.,0.,0.,0.]; chip_id=""; charge=0; treats=3; bites=0; rehold=0; phone=0; next_phone=randf_range(16,28); slip_at=randf_range(.08,.32); say_t=0; done_t=0
 	var r := randf(); chip=0 if (r<.16 or i==0) else (randi_range(1,5) if r<.84 else -1)
 func start(i: int) -> void:
@@ -155,12 +155,14 @@ func _input(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion and mode=="play" and (web or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED):
 		var s := get_viewport().get_visible_rect().size; cur=(ev.position if web else cur+ev.relative*.9).clamp(Vector2(20,20),s-Vector2(20,20))
 	if ev is InputEventKey and ev.pressed and not ev.echo:
-		if ev.keycode==KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_WINDOWED else DisplayServer.WINDOW_MODE_FULLSCREEN)
-		if ev.keycode==KEY_ESCAPE:
+		var kc: int=ev.physical_keycode if ev.physical_keycode!=0 else ev.keycode
+		if mode=="play" and not qte.is_empty() and DIRS.has(kc): qte_key(DIRS[kc]); return
+		if kc==KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_WINDOWED else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if kc==KEY_ESCAPE:
 			if mode=="play": mode="pause"; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE; card("暫停",["休息一下，狗狗也喘口氣。"],[["繼續",_resume],["回主選單",func(): spawn(0); show_menu()]])
 			elif mode=="pause": _resume()
-		elif mode=="play" and done_t<=0:
-			match ev.keycode:
+		elif mode=="play" and done_t<=0 and qte.is_empty():
+			match kc:
 				KEY_E: ask_hold()
 				KEY_F: treat()
 				KEY_N: declare_none()
@@ -204,6 +206,31 @@ func declare_none() -> void:
 	if covered()<6 and not (chip>=0 and covered()==5 and cover[chip]<1.): speak("還有部位沒掃到，要掃滿 6 / 6 才能判定無晶片",2.6); sfx("beep_fail"); return
 	if chip>=0: speak("還有部位沒掃到，要掃滿 6 / 6 才能判定無晶片",2.6); sfx("beep_fail"); return
 	finish("無晶片",true)
+# ---------- 閃咬 QTE：慢動作中依序按出方向
+const DIRS := {KEY_W:0,KEY_UP:0,KEY_D:1,KEY_RIGHT:1,KEY_S:2,KEY_DOWN:2,KEY_A:3,KEY_LEFT:3}
+func _qte_start(target: String) -> void:
+	if mode!="play" or done_t>0: dog.qte_end(true); return
+	var n := clampi(int(round(2.4+dog.fierce*1.4+dog.stress*1.0+randf_range(-.3,.5))),3,5); var ks := []
+	for i in n:
+		var k := randi()%4
+		while i>=1 and ks[i-1]==k and randf()<.7: k=randi()%4
+		ks.append(k)
+	var T := .75+.45*n; qte={"keys":ks,"i":0,"t":T,"T":T,"err":0,"who":target}; muzzle_t=0; post_wt=0; scanning=false; sfx("beep_start",Vector3.INF,2.)
+func qte_key(k: int) -> void:
+	if qte.is_empty(): return
+	if qte.keys[qte.i]==k:
+		qte.i+=1; sfx("beep_start",Vector3.INF,4.)
+		if qte.i>=qte.keys.size(): _qte_end(true)
+	else:
+		qte.err+=1; qte.t-=qte.T*.22; qflash=1.; sfx("beep_fail",Vector3.INF,2.)
+		if qte.err>=3: _qte_end(false)
+func _qte_end(ok: bool) -> void:
+	var who_: String=qte.who; qte={}
+	if ok:
+		dodges+=1; sfx("cloth",Vector3.INF,4.); dog.stress=maxf(0,dog.stress-.12)
+		if who_=="hand": recoil=1.
+		else: dog.grip=maxf(.1,dog.grip-.2); osay(["好險！差一點咬到我！","你手腳滿快的嘛。"].pick_random(),2.)
+	dog.qte_end(ok)
 func _bite(hit: bool) -> void:
 	if dog.muzzled:
 		if hit: speak("嘴套擋住了，沒事！",1.6); trauma=.35
@@ -212,7 +239,7 @@ func _bite(hit: bool) -> void:
 		hp-=1; bites+=1; total_bites+=1; flash=1; trauma=1; recoil=1.; dog.stress=minf(1,dog.stress+.1); sfx("bite_hit"); dog.grip-=.3
 		if hp<=0: finish("被咬傷",false)
 		else: osay(L.PBITE.pick_random(),2.8)
-	else: speak(["咬空了，好險！","差一點！先讓牠冷靜"].pick_random(),1.5)
+	else: (speak(["咬空了，好險！","差一點！先讓牠冷靜"].pick_random(),1.5) if dog.tgt=="hand" else null)
 func slip(msg: String) -> void:
 	if not dog.held: return
 	dog.held=false; dog.grip=0; owner_.set_stance("loose"); dog.set_post("stand"); muzzle_t=0; post_wt=0; osay(msg); sfx("cloth",mouth()); need=randi_range(1,2) if randf()<case_.own else 0; asks=0; dog.stress=minf(1,dog.stress+.08)
@@ -220,9 +247,14 @@ func slip(msg: String) -> void:
 
 func _process(dt: float) -> void:
 	dt=minf(dt,.05); time+=dt; say_t-=dt; flash=move_toward(flash,0,dt*1.1); trauma=move_toward(trauma,0,dt*1.8); toofast=move_toward(toofast,0,dt*2); recoil=move_toward(recoil,0,dt*1.2)
-	var play := mode=="play"
+	var play := mode=="play"; qflash=move_toward(qflash,0,dt*4)
 	if mode=="pause": return
-	if mode=="teach": dog.stress=.05; dog.grip=1.
+	if mode=="teach" or mode=="end": dog.stress=.05; dog.grip=1.
+	var rdt := dt
+	if play and not qte.is_empty():
+		qte.t-=dt
+		if qte.t<=0 or done_t>0: _qte_end(false)
+	slow=move_toward(slow,.16 if not qte.is_empty() else 1.,rdt*7.); dt*=slow
 	if play and done_t<=0: _play(dt)
 	if done_t>0:
 		done_t-=dt
@@ -233,12 +265,16 @@ func _process(dt: float) -> void:
 	owner_.tick(dt,dog,phone>0)
 	pant_p.global_position=dog.nose(); pant_p.volume_db=lerpf(pant_p.volume_db,-7. if dog.jaw_t>.15 and dog.state=="idle" and dog.treat_t<=0 else -60.,1-exp(-5*dt))
 	if web and amb: amb.volume_db=lerpf(amb.volume_db,-9. if vp and is_instance_valid(vp) and vp.playing else 0.,1-exp(-6*dt))
+	dt=rdt
 	# camera
 	var v := get_viewport().get_visible_rect().size; var n := (cur/v-Vector2(.5,.5)) if play else Vector2(sin(time*.15)*.2,0)
-	if play and auto=="": camx=clampf(camx+Input.get_axis("ui_left","ui_right")*dt*.0+(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)))*dt*.8,-.62,.55)
+	if play and auto=="" and qte.is_empty(): camx=clampf(camx+Input.get_axis("ui_left","ui_right")*dt*.0+(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)))*dt*.8,-.62,.55)
 	var tgt := Vector3(camx,1.66+sin(time*1.3)*.003,.82-absf(camx)*.18); cam.position=cam.position.lerp(tgt,1-exp(-8*dt))
 	var hh: float=(dog.FD[dog.kind][1]+dog.rest["chest"].origin.y)*dog.scl
-	cam.look_at(Vector3(({"menu":-.42,"teach":-.46,"result":-.36}.get(mode,-.10))+camx*.12+n.x*.16,.86+hh*.62-n.y*.12-dog.lat*.10,-.20)); cam.rotate_object_local(Vector3.BACK,(randf()-.5)*.05*trauma*trauma); cam.rotate_object_local(Vector3.RIGHT,(randf()-.5)*.05*trauma*trauma)
+	cam.look_at(Vector3(({"menu":-.42,"end":-.50,"teach":-.46,"result":-.36}.get(mode,-.10))+camx*.12+n.x*.16,.86+hh*.62-n.y*.12-dog.lat*.10,-.20)); var zo := 1.-clampf((slow-.16)/.84,0,1)
+	if play and zo>.01:
+		var foc := dog.nose().lerp(hvis if dog.tgt=="hand" else owner_.hand_pt(),.4); cam.quaternion=cam.quaternion.slerp(cam.global_transform.looking_at(foc).basis.get_rotation_quaternion(),zo*.65)
+	cam.fov=58.-15.*zo; cam.rotate_object_local(Vector3.BACK,(randf()-.5)*.05*trauma*trauma); cam.rotate_object_local(Vector3.RIGHT,(randf()-.5)*.05*trauma*trauma)
 
 func _play(dt: float) -> void:
 	left-=dt
@@ -266,7 +302,7 @@ func _play(dt: float) -> void:
 		elif muzzle_t<=0: dog.muzzled=true; dog.muzzle_mesh.visible=true; sfx("muzzle",dog.nose(),2.); dog.stress=minf(1.,dog.stress+.08)
 	if chip_id!="": return
 	var was := scanning
-	if auto=="": scanning=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not petting and retract<.4 and muzzle_t<=0
+	if auto=="": scanning=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not petting and retract<.4 and muzzle_t<=0 and qte.is_empty()
 	if scanning and not was: sfx("beep_start",Vector3.INF,-6)
 	if scanning:
 		var ant := hvis-hn*.03; var sp := dog.spots()
@@ -279,19 +315,19 @@ func _play(dt: float) -> void:
 					cover[i]=minf(1,cover[i]+dt*(.52 if d<.055 or i==2 else .42))
 					if i==chip and cover[i]>=1.: found(); return
 func found() -> void:
-	chip_id="900"+"%012d" % (randi()%900000000+138000000000); sfx("beep_ok"); finish("晶片 "+chip_id,true)
+	chip_id="900%02d??????%04d" % [randi()%100,randi()%10000]; sfx("beep_ok"); finish("晶片 "+chip_id,true)
 func finish(why: String, ok: bool) -> void:
 	if done_t>0: return
 	var t: float=case_.time-left; var sc := 0
-	if ok: sc=clampi(int(600+left*4.+(1.-dog.stress)*200.-bites*180-obites*150),100,1200)
-	results.append({"name":case_.name,"why":why,"ok":ok,"t":t,"b":bites,"o":obites,"s":sc}); done_t=1.9; scanning=false
+	if ok: sc=clampi(int(600+left*4.+(1.-dog.stress)*200.-bites*180-obites*150+dodges*40),100,1300)
+	results.append({"name":case_.name,"why":why,"ok":ok,"t":t,"b":bites,"o":obites,"d":dodges,"s":sc}); done_t=1.9; scanning=false
 	if not ok: sfx("beep_fail")
 	if ok: speak("讀到了！" if chip>=0 else "全身掃過，確認沒有晶片",1.) if randf()<.4 else osay(L.DONE.pick_random(),2.); dog.stress*=.5; dog.state="idle"; dog.jaw_t=0
 
 func _move_hands(dt: float, play: bool) -> void:
 	var o := cam.global_position; var d := cam.project_ray_normal(cur); var hit := dog.ray(o,d) if play else {}
-	if auto=="": petting=play and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and done_t<=0 and retract<.4
-	var back: bool = play and (Input.is_physical_key_pressed(KEY_SPACE) if auto=="" else get_meta("back",false))
+	if auto=="": petting=play and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and done_t<=0 and retract<.4 and qte.is_empty()
+	var back: bool = play and qte.is_empty() and (Input.is_physical_key_pressed(KEY_SPACE) if auto=="" else get_meta("back",false))
 	retract=move_toward(retract,1. if back or recoil>.55 else 0.,dt*(8. if back or recoil>.55 else 3.2))
 	var tp: Vector3; var tn := Vector3.UP
 	var fur: float=dog.FD[dog.kind][0]*dog.scl
@@ -304,6 +340,7 @@ func _move_hands(dt: float, play: bool) -> void:
 	if petting: rt=Vector3(.42+camx,1.12,.42)
 	if done_t>0 and chip_id!="": rt=cam.global_position+cam.global_basis*Vector3(.07,-.09,-.36); tn=cam.global_basis*Vector3(0,.62,.78)
 	rt=rt.lerp(home,smoothstep(0.,1.,retract))
+	if not qte.is_empty() and qte.who=="hand": rt=rt.lerp(Vector3(.16+camx*.6,rt.y-.02,rt.z+.17),.75)
 	var prev := hvis; hvis=hvis.lerp(rt,1-exp(-(13. if retract<.05 else 22.)*dt)); hvel=lerpf(hvel,prev.distance_to(hvis)/maxf(dt,.001),1-exp(-12*dt))
 	if hit.is_empty() and done_t<=0 or not play or petting: tn=Vector3(-.1,1,.25).normalized()
 	hn=hn.lerp(tn,1-exp(-10*dt)).normalized()
@@ -311,7 +348,7 @@ func _move_hands(dt: float, play: bool) -> void:
 	var z := Vector3(.42,-.45,1.) if done_t<=0 or chip_id=="" else cam.global_basis*Vector3(.25,-.75,.6); z=(z-hn*z.dot(hn)).normalized()
 	hand.global_transform=Transform3D(Basis(hn.cross(z),hn,z).orthonormalized(),hvis+hn*.012+Vector3(0,sin(time*2.1)*.0012,0)); led.light_energy=(.05+.05*sin(time*20)) if scanning else (.4 if chip_id!="" and done_t>0 else 0.)
 	# left hand
-	if mode=="teach": hand.visible=false; lhand.visible=false
+	if mode=="teach" or mode=="end": hand.visible=false; lhand.visible=false
 	else: hand.visible=true; lhand.visible=true
 	var lt := Vector3(-.50+camx,.92,.80); var ln := Vector3.UP
 	if petting and not hit.is_empty(): ln=(hit.n+Vector3(0,.4,.1)).normalized(); lt=hit.p+ln*(.012+fur*.2)+Vector3(sin(time*4.2)*.035,0,.055)
@@ -345,7 +382,7 @@ func show_menu() -> void:
 	mode="menu"; results=[]; hp=3; total_bites=0; total_ob=0; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	var v := card("掃到晶片了嗎？",["五隻狗、五位飼主，沒有一個好搞。","慢慢貼著毛移動掃描器，找出 15 碼晶片號碼。"],[["開始看診",func(): order_w=[]; start(0)],["保定教學",func(): teach("stand")],["離開",func(): get_tree().quit()]].slice(0,2 if web else 3))
 	var gr := GridContainer.new(); gr.columns=4; gr.add_theme_constant_override("h_separation",22); gr.add_theme_constant_override("v_separation",7)
-	for k in [["滑鼠","移動掃描器"],["左鍵","按住掃描"],["右鍵","按住安撫"],["空白鍵","低吼時縮手"],["E","拜託飼主抱住"],["1 / 2 / 3","站姿 / 坐姿 / 側躺"],["M","戴嘴套"],["F","給零食，每隻 3 份"],["A / D","左右移動"],["N","判定無晶片"],["Esc","暫停"],["F11","切換全螢幕"]]:
+	for k in [["滑鼠","移動掃描器"],["左鍵","按住掃描"],["右鍵","按住安撫"],["空白鍵","把手縮回來"],["E","拜託飼主抱住"],["1 / 2 / 3","站姿 / 坐姿 / 側躺"],["M","戴嘴套"],["F","給零食，每隻 3 份"],["A / D","左右移動"],["N","判定無晶片"],["W A S D","閃咬指令（方向鍵也行）"],["Esc","暫停"],["F11","切換全螢幕"],["",""]]:
 		gr.add_child(lab(k[0],19,Color(1,.86,.55))); gr.add_child(lab(k[1],19))
 	v.add_child(gr); v.move_child(gr,3)
 	opt(v,"場地",[["巡迴","tour"],["醫院診間","clinic"],["收容所","shelter"],["活動中心","hall"]],env_sel,func(x): env_sel=x; spawn(0))
@@ -360,10 +397,27 @@ func teach(p: String) -> void:
 	if mode!="teach": spawn(3 if p=="muz" else 0); dog.skittish=0.; dog.fierce=0.
 	mode="teach"; dog.held=true; var pp := "stand" if p=="muz" else p; dog.set_post(pp); owner_.set_stance("hold",pp); dog.muzzled=p=="muz"; dog.muzzle_mesh.visible=dog.muzzled
 	card(TEACH[p][0],TEACH[p][1],[["站姿",func(): teach("stand")],["坐姿",func(): teach("sit")],["側躺",func(): teach("lat")],["嘴套",func(): teach("muz")],["返回",func(): mode="menu"; spawn(0); show_menu()]],["stand","sit","lat","muz"].find(p))
+# 謝幕：致敬第一線人員
+const THANKS := [["致敬第一線人員",46,Color(1,.90,.66)],["",10,Color.WHITE],["每一聲低吼、每一道抓痕、每一句風涼話，",24,Color(.93,.95,.94)],["都有人默默扛下來，再走向下一隻。",24,Color(.93,.95,.94)],["",12,Color.WHITE],["獻給",19,Color(.70,.80,.79)],["動物保護與動物防疫人員",25,Color(.93,.95,.94)],["獸醫師與獸醫助理",25,Color(.93,.95,.94)],["收容所照養員",25,Color(.93,.95,.94)],["巡迴注射工作人員與志工",25,Color(.93,.95,.94)],["",12,Color.WHITE],["因為有你們，走失的牠才有機會回家。",24,Color(1,.90,.66)],["辛苦了，謝謝你們。",24,Color(1,.90,.66)]]
+func tribute() -> void:
+	spawn(0); mode="end"; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE; dog.held=true; dog.set_post("sit"); owner_.set_stance("hold","sit")
+	if menu: menu.queue_free()
+	menu=Control.new(); menu.set_anchors_preset(Control.PRESET_FULL_RECT); ui.add_child(menu)
+	var g := Gradient.new(); g.set_color(0,Color(.02,.03,.04,.94)); g.set_color(1,Color(.02,.03,.04,0.)); var gt := GradientTexture2D.new(); gt.gradient=g; gt.fill_from=Vector2(.30,0); gt.fill_to=Vector2(.72,0)
+	var bg := TextureRect.new(); bg.texture=gt; bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; bg.mouse_filter=Control.MOUSE_FILTER_IGNORE; menu.add_child(bg)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation",9); menu.add_child(v); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT); v.grow_vertical=Control.GROW_DIRECTION_BOTH; v.offset_left=100
+	var tw := menu.create_tween(); tw.tween_interval(.5)
+	for x in THANKS:
+		var l := lab(x[0],x[1],x[2]); v.add_child(l)
+		if x[0]=="": l.custom_minimum_size.y=x[1]; continue
+		l.modulate.a=0; tw.tween_property(l,"modulate:a",1.,.75); tw.tween_interval(.30)
+	var sp := Control.new(); sp.custom_minimum_size.y=16; v.add_child(sp)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation",14); v.add_child(h); h.modulate.a=0
+	h.add_child(btn("再來一次",func(): hp=3; total_bites=0; results=[]; order_w=[]; start(0))); h.add_child(btn("回主選單",func(): spawn(0); show_menu(),false)); tw.tween_property(h,"modulate:a",1.,.6)
 func _result() -> void:
 	mode="result"; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE; var r: Dictionary=results[-1]
 	if hp<=0: card("今天先到這裡",["被咬三次，看診中止。","真的被咬：立刻用肥皂和清水沖洗傷口 15 分鐘，","再盡快就醫，由醫師評估破傷風與狂犬病暴露後處置。"],[["重新開始",func(): hp=3; total_bites=0; results=[]; order_w=[]; start(0)],["回主選單",func(): spawn(0); show_menu()]]); return
-	var T0 := ["結果：%s" % r.why,"用時 %.0f 秒　　你被咬 %d 次　　飼主被咬 %d 次　　得分 %d" % [r.t,r.b,r.o,r.s]]
+	var T0 := ["結果：%s" % r.why,"用時 %.0f 秒　　你被咬 %d 次　　飼主被咬 %d 次　　成功閃避 %d 次　　得分 %d" % [r.t,r.b,r.o,r.d,r.s]]
 	if r.ok and chip>0: T0.append("晶片位移到「%s」，所以一定要全身掃。" % dog.spots()[chip][0])
 	elif r.ok and chip<0: T0.append("確認沒有晶片，可以幫牠植入並登記了。")
 	if r.o>0: T0.append("飼主被咬也要沖洗 15 分鐘並就醫，記得留下咬傷紀錄。")
@@ -372,4 +426,4 @@ func _result() -> void:
 	else:
 		var T := []; var sum := 0
 		for x in results: T.append("%s　　%s　　%.0f 秒　　%d 分" % [x.name,x.why,x.t,x.s]); sum+=x.s
-		T.append("總分 %d　　%s" % [sum,"傳說級公務獸醫" if sum>4200 else ("熟練的掃描手" if sum>2800 else "狗狗還不太信任你")]); card("今日看診結束",T,[["再來一次",func(): hp=3; total_bites=0; results=[]; order_w=[]; start(0)],["回主選單",func(): spawn(0); show_menu()]])
+		T.append("總分 %d　　%s" % [sum,"傳說級公務獸醫" if sum>4200 else ("熟練的掃描手" if sum>2800 else "狗狗還不太信任你")]); card("今日看診結束",T,[["謝幕",tribute],["再來一次",func(): hp=3; total_bites=0; results=[]; order_w=[]; start(0)],["回主選單",func(): spawn(0); show_menu()]])

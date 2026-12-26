@@ -17,6 +17,7 @@ func _draw() -> void:
 		for i in 14: draw_rect(Rect2(Vector2.ONE*i*9,S-Vector2.ONE*i*18),Color(.75,.02,.02,m.flash*(1.-i/14.)*.75),false,10.)
 		draw_rect(Rect2(Vector2.ZERO,S),Color(.6,0,0,m.flash*.22))
 	if m.mode!="play": return
+	if not m.qte.is_empty(): _qte(S); return
 	var c: Dictionary=m.case_
 	panel(Rect2(24,22,372,132)); txt(Vector2(44,60),"%s" % c.name,30); txt(Vector2(44,60),"%d / %d" % [m.level+1,m.CASES.size()],20,Color(.7,.8,.8),HORIZONTAL_ALIGNMENT_RIGHT,332)
 	txt(Vector2(44,92),c.breed,20,Color(.75,.85,.85)); txt(Vector2(44,130),"「%s」" % c.note,19,Color(1,.88,.6))
@@ -37,7 +38,7 @@ func _draw() -> void:
 		draw_circle(q+pp[i],8,Color(0,0,0,.4)); draw_arc(q+pp[i],9,-PI/2,-PI/2+TAU*maxf(v,.001),20,col,4.)
 		if v>=1.: draw_circle(q+pp[i],5,col)
 	txt(Vector2(42,S.y-36),"上方為遠側，下方為你這一側",14,Color(.7,.75,.75))
-	var ks := ["左鍵 掃描　右鍵 安撫　空白 縮手　F 零食　M 嘴套　N 判定無晶片","E 拜託飼主抱住　1 站姿　2 坐姿　3 側躺　A/D 移動"]
+	var ks := ["左鍵 掃描　右鍵 安撫　空白 縮手　F 零食　M 嘴套　N 判定無晶片","E 拜託飼主抱住　1 站姿　2 坐姿　3 側躺　A/D 移動　WASD 閃咬"]
 	panel(Rect2(S.x-590,S.y-84,566,62))
 	for i in 2: txt(Vector2(S.x-574,S.y-58+i*26),ks[i],17,Color(.85,.9,.9))
 	if m.say_t>0:
@@ -48,7 +49,25 @@ func _draw() -> void:
 	if m.dog.state=="warn" and m.dog.tgt=="owner":
 		txt(Vector2(0,S.y*.25),"牠盯上飼主了！按住【右鍵】安撫，或【F】給零食",38,Color(1,.55,.2,.75+.25*sin(m.time*24)),HORIZONTAL_ALIGNMENT_CENTER,S.x)
 	elif m.dog.state=="warn":
-		var pu: float=.75+.25*sin(m.time*24); txt(Vector2(0,S.y*.25),"低吼！快縮手【空白鍵】",44,Color(1,.32,.2,pu),HORIZONTAL_ALIGNMENT_CENTER,S.x)
+		var pu: float=.75+.25*sin(m.time*24); txt(Vector2(0,S.y*.25),"低吼！準備閃避",44,Color(1,.32,.2,pu),HORIZONTAL_ALIGNMENT_CENTER,S.x)
 	elif not m.dog.held and m.rehold<=0: txt(Vector2(0,S.y*.25),("飼主不想幫忙，按【E】繼續拜託" if m.need>0 else "飼主鬆手了！按【E】請飼主重新抱緊"),32,Color(1,.8,.35),HORIZONTAL_ALIGNMENT_CENTER,S.x)
 	if m.dog.lat>.5 and m.cover[2]<1. and m.covered()>=5: txt(Vector2(0,S.y*.32),"剩下的部位壓在下面，按【1】換站姿再掃",24,Color(.8,.95,1),HORIZONTAL_ALIGNMENT_CENTER,S.x)
 	elif m.toofast>0: txt(Vector2(0,S.y*.32),"移動太快，讀不到",26,Color(1,.85,.4,m.toofast),HORIZONTAL_ALIGNMENT_CENTER,S.x)
+
+# 閃咬 QTE 畫面
+func _qte(S: Vector2) -> void:
+	var Q: Dictionary=m.qte; var c := Vector2(S.x/2,S.y*.74); var n: int=Q.keys.size(); var u := 104.; var fr: float=clampf(Q.t/Q.T,0,1); var x0: float = c.x-(n-1)*(u+16)/2+sin(m.time*70)*9*m.qflash
+	draw_rect(Rect2(0,0,S.x,S.y*.09),Color(0,0,0,.85)); draw_rect(Rect2(0,S.y*.91,S.x,S.y*.09),Color(0,0,0,.85))
+	var owner_q: bool=Q.who=="owner"
+	panel(Rect2(c.x-maxf(n*(u+16),560)/2-34,c.y-162,maxf(n*(u+16),560)+68,u+212),Color(.02,.03,.04,.62))
+	txt(Vector2(0,c.y-104),"牠要咬飼主！幫忙拉開" if owner_q else "閃開！",50,Color(1,.36,.24) if not owner_q else Color(1,.66,.25),HORIZONTAL_ALIGNMENT_CENTER,S.x)
+	for i in n:
+		var p := Vector2(x0+i*(u+16),c.y); var done: bool=i<Q.i; var cur: bool=i==Q.i; var s := u*(1.12+.04*sin(m.time*14) if cur else 1.)
+		var bg := Color(.12,.55,.40,.95) if done else (Color(.96,.95,.90,.97) if cur else Color(.07,.09,.10,.86))
+		if cur and m.qflash>0: bg=bg.lerp(Color(.9,.15,.1),m.qflash)
+		var sb := StyleBoxFlat.new(); sb.bg_color=bg; sb.set_corner_radius_all(14); draw_style_box(sb,Rect2(p-Vector2(s,s)/2,Vector2(s,s)))
+		var ink := Color(.08,.1,.11) if cur else Color(.95,.97,.96,.95 if done else .75); var a: float=[-PI/2,0.,PI/2,PI][Q.keys[i]]; var o := p+Vector2(0,-10); var P := PackedVector2Array()
+		for v in [Vector2(28,0),Vector2(2,-25),Vector2(2,-10),Vector2(-26,-10),Vector2(-26,10),Vector2(2,10),Vector2(2,25)]: P.append(o+v.rotated(a))
+		draw_colored_polygon(P,ink); draw_string(F,p+Vector2(-s/2,s/2-9),["W","D","S","A"][Q.keys[i]],HORIZONTAL_ALIGNMENT_CENTER,s,19,Color(ink,.8))
+	var w := 460.; var b := Vector2(c.x-w/2,c.y+u*.5+30); panel(Rect2(b,Vector2(w,14)),Color(1,1,1,.18)); panel(Rect2(b,Vector2(maxf(w*fr,4),14)),Color(.98,.80,.30) if fr>.35 else Color(1,.3,.2))
+	txt(Vector2(0,b.y+44),"依序按 WASD 或方向鍵　　失誤 %d / 3" % Q.err,20,Color(.92,.94,.94),HORIZONTAL_ALIGNMENT_CENTER,S.x)
