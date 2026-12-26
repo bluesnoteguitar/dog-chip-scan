@@ -18,7 +18,7 @@ var left := 75.; var hp := 3; var treats := 3; var cover: Array[float]=[0.,0.,0.
 var say := ""; var say_t := 0.; var flash := 0.; var time := 0.; var toofast := 0.; var rehold := 0.; var phone := 0.; var slip_at := .2; var next_phone := 20.
 var scanning := false; var petting := false; var cur := Vector2(800,450); var results: Array=[]; var bites := 0; var total_bites := 0
 var cam: Camera3D; var camx := 0.; var hand: Node3D; var lhand: Node3D; var hpos := Vector3(.3,1.2,.45); var hvel := 0.; var hvis := Vector3(.3,1.2,.45); var hn := Vector3.UP; var hdepth := .8; var lpos := Vector3(-.45,.95,.75); var retract := 0.; var recoil := 0.
-var led: OmniLight3D; var hud: Control; var menu: Control; var players := {}; var pant_p: AudioStreamPlayer3D; var shells := 20; var trauma := 0.; var env := ""; var env_sel := "tour"; var env_node: Node3D; var wenv: Environment; var amb: AudioStreamPlayer; var need := 0; var asks := 0; var next_chat := 8.; var bag: Array=[]; var muzzle_t := 0.; var who := "m1"; var order_w: Array=[]; var obites := 0; var total_ob := 0; var post_w := ""; var post_wt := 0.; var thought := ""; var thought_t := 0.; var vol := 1; var vp: AudioStreamPlayer3D; var teach_post := "stand"; var qte := {}; var dodges := 0; var slow := 1.; var qflash := 0.; var rv: AudioEffectReverb; var auto := ""; var done_t := 0.; var ui: CanvasLayer; var lp: SubViewport
+var led: OmniLight3D; var hud: Control; var menu: Control; var players := {}; var pant_p: AudioStreamPlayer3D; var shells := 20; var trauma := 0.; var env := ""; var env_sel := "tour"; var env_node: Node3D; var wenv: Environment; var amb: AudioStreamPlayer; var need := 0; var asks := 0; var next_chat := 8.; var bag: Array=[]; var muzzle_t := 0.; var who := "m1"; var order_w: Array=[]; var obites := 0; var total_ob := 0; var post_w := ""; var post_wt := 0.; var thought := ""; var thought_t := 0.; var vol := 1; var vp: AudioStreamPlayer3D; var teach_post := "stand"; var qte := {}; var dodges := 0; var slow := 1.; var qflash := 0.; var duck := 0.; var rv: AudioEffectReverb; var auto := ""; var done_t := 0.; var ui: CanvasLayer; var lp: SubViewport
 
 func _ready() -> void:
 	if web: shells=12
@@ -39,13 +39,15 @@ func _world() -> void:
 	we.environment=e; add_child(we)
 	cam=Camera3D.new(); cam.fov=58; cam.near=.04; cam.position=Vector3(0,1.66,.80); add_child(cam)
 	var ca := CameraAttributesPractical.new(); ca.dof_blur_far_enabled=true; ca.dof_blur_far_distance=1.7; ca.dof_blur_far_transition=1.4; ca.dof_blur_amount=.045; cam.attributes=ca
-	var i := AudioServer.bus_count; AudioServer.add_bus(i); AudioServer.set_bus_name(i,"Room"); AudioServer.set_bus_send(i,"Master"); rv=AudioEffectReverb.new(); AudioServer.add_bus_effect(i,rv)
-	for bn in ["Voice","Amb"]:
-		var j := AudioServer.bus_count; AudioServer.add_bus(j); AudioServer.set_bus_name(j,bn); AudioServer.set_bus_send(j,"Master")
-	var vr := AudioEffectReverb.new(); vr.room_size=.3; vr.wet=.07; vr.damping=.6; AudioServer.add_bus_effect(AudioServer.get_bus_index("Voice"),vr)
-	for bn in ["Amb","Room"]: # 飼主講話時自動壓低其他聲音
-		var c := AudioEffectCompressor.new(); c.sidechain="Voice"; c.threshold=-32.; c.ratio=4.; c.attack_us=8000.; c.release_ms=350.; AudioServer.add_bus_effect(AudioServer.get_bus_index(bn),c)
-	var lim := AudioEffectHardLimiter.new(); AudioServer.add_bus_effect(0,lim)
+	# 混音通道固定寫在 default_bus_layout.tres（網頁版不支援執行中才新增通道，也不支援效果器）
+	rv=AudioEffectReverb.new()
+	if not web:
+		AudioServer.add_bus_effect(AudioServer.get_bus_index("Room"),rv)
+		var vr := AudioEffectReverb.new(); vr.room_size=.3; vr.wet=.07; vr.damping=.6; AudioServer.add_bus_effect(AudioServer.get_bus_index("Voice"),vr)
+		for bn in ["Amb","Room"]: # 飼主講話時自動壓低其他聲音
+			var c := AudioEffectCompressor.new(); c.sidechain="Voice"; c.threshold=-32.; c.ratio=4.; c.attack_us=8000.; c.release_ms=350.; AudioServer.add_bus_effect(AudioServer.get_bus_index(bn),c)
+		AudioServer.add_bus_effect(0,AudioEffectHardLimiter.new())
+	else: AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Room"),-4.)
 func spot(p: Vector3, en: float, shadow := true, col := Color(1.,.97,.92), rng := 5.5) -> void:
 	var l := SpotLight3D.new(); l.position=p; l.rotation_degrees=Vector3(-90,0,0); l.spot_angle=78; l.spot_range=rng; l.spot_attenuation=.8; l.spot_angle_attenuation=.6; l.light_energy=en*(WEB_SPOT if web else 1.); l.light_color=col; l.light_size=.28; l.shadow_enabled=shadow and (not web or env_node.get_child_count()<2); l.shadow_bias=.03; l.shadow_normal_bias=1.2; env_node.add_child(l)
 func omni(p: Vector3, en: float, col: Color, rng := 3.6) -> void:
@@ -139,7 +141,7 @@ func voice(t: String, delay := 0.) -> float:
 	if vol<0 or mode!="play" or owner_==null: return 0.
 	var f := "res://assets/voice/%s_%s.ogg" % [who,t.md5_text().left(10)]
 	if not ResourceLoader.exists(f): return 0.
-	vp=AudioStreamPlayer3D.new(); vp.stream=load(f); vp.bus="Voice"; vp.unit_size=1.5; vp.max_db=6.; vp.volume_db=[0.,5.][vol]; vp.attenuation_filter_cutoff_hz=20500; owner_.add_child(vp); vp.position=Vector3(0,1.55,.15)
+	vp=AudioStreamPlayer3D.new(); vp.stream=load(f); vp.bus="Voice"; vp.unit_size=1.5; vp.max_db=6.; vp.volume_db=([0.,5.] if not web else [-8.,-2.5])[vol]; vp.attenuation_filter_cutoff_hz=20500; owner_.add_child(vp); vp.position=Vector3(0,1.55,.15)
 	if delay>0: get_tree().create_timer(delay).timeout.connect(func(): if is_instance_valid(vp) and not vp.playing: vp.play())
 	else: vp.play()
 	owner_.talk=vp.stream.get_length()+delay; return vp.stream.get_length()+delay
@@ -264,7 +266,8 @@ func _process(dt: float) -> void:
 	if owner_.tr.has("R"): dog.owner_pt=owner_.hand_pt()
 	owner_.tick(dt,dog,phone>0)
 	pant_p.global_position=dog.nose(); pant_p.volume_db=lerpf(pant_p.volume_db,-7. if dog.jaw_t>.15 and dog.state=="idle" and dog.treat_t<=0 else -60.,1-exp(-5*dt))
-	if web and amb: amb.volume_db=lerpf(amb.volume_db,-9. if vp and is_instance_valid(vp) and vp.playing else 0.,1-exp(-6*dt))
+	if web and amb: # 網頁版沒有自動壓低，手動處理
+		var talking: bool=vp!=null and is_instance_valid(vp) and vp.playing; duck=lerpf(duck,-10. if talking else 0.,1-exp(-7*dt)); amb.volume_db=duck; pant_p.volume_db=minf(pant_p.volume_db,-9.+duck)
 	dt=rdt
 	# camera
 	var v := get_viewport().get_visible_rect().size; var n := (cur/v-Vector2(.5,.5)) if play else Vector2(sin(time*.15)*.2,0)
