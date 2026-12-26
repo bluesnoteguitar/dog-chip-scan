@@ -1,9 +1,9 @@
 from tw import *
 src=open('/home/claude/game/lines.gd').read(); g=open('/home/claude/game/main.gd').read(); i=src.index('const REFUSE')
 L=re.findall(r'\["([^"]*)","[^"]*"\]',src[:i])+re.findall(r'"([^"]+)"',src[i:])
-L+=["牠幹嘛這樣看我？","我又沒在抓，你跟我說幹嘛？","等一下，先讓我抱住牠啦！","好，站起來站起來。","坐下！欸，坐下啦！","要放倒喔？你幫我扶一下腳。"]+[x+"。" for x in re.findall(r'"note":"([^"]+)"',g)]
+L+=["牠幹嘛這樣看我？","我又沒在抓，你跟我說幹嘛？","等一下，先讓我抱住牠啦！","好，站起來站起來。","坐下！欸，坐下啦！","要放倒喔？你幫我扶一下腳。","好險！差一點咬到我！","你手腳滿快的嘛。"]+[x+"。" for x in re.findall(r'"note":"([^"]+)"',g)]
 L=list(dict.fromkeys(L)); hot=set(re.findall(r'"([^"]+)"',re.search(r'const BITTEN.*',src).group()))
-V={'m1':(95,1.06,1),'m2':(100,.96,2),'f1':(48,1.08,1),'f2':(8,.98,2)}; O='/home/claude/tts/voice_tw/'; os.makedirs(O,exist_ok=True)
+V={'m1':(95,1.06,1),'m2':(100,.96,2),'f1':(48,1.08,1),'f2':(8,.98,2)}; O='/home/claude/game/assets/voice/'; os.makedirs(O,exist_ok=True)
 A_=asr(); hp=sg.butter(2,90,'hp',fs=24000,output='sos')
 key=lambda t:[accent(y,2)[0] if y[-1:].isdigit() else y for y in lazy_pinyin(re.sub(r'[^\u4e00-\u9fff]','',cc.convert(t)),style=Style.TONE3,neutral_tone_with_five=True)]
 if __name__=='__main__':
