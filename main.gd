@@ -152,11 +152,11 @@ func set_env(n: String) -> void:
 	var rp := ReflectionProbe.new(); rp.position=ps; rp.size=sz; rp.box_projection=true; rp.interior=true; rp.ambient_mode=ReflectionProbe.AMBIENT_DISABLED; rp.update_mode=ReflectionProbe.UPDATE_ONCE; rp.enable_shadows=false; rp.cull_mask=0xFFFFF; if not touch: env_node.add_child(rp)
 	if amb: amb.stream=players["amb_"+n]; amb.play()
 
-# 直式畫面看得到更下面：補上手肘到肩膀的袖子，免得露出斷口
+# 補上手肘到肩膀的袖子，免得手伸遠時露出斷口
 var uparm: Array=[]; var arm_dn := .45
 func _uparm_tick() -> void:
 	for i in 2:
-		var u: MeshInstance3D=uparm[i]; var h: Node3D=[hand,lhand][i]; u.visible=tall and h.visible
+		var u: MeshInstance3D=uparm[i]; var h: Node3D=[hand,lhand][i]; u.visible=h.visible
 		if not u.visible: continue
 		var a: Vector3=h.global_transform*([Vector3(.116,-.004,.700),Vector3(-.048,.008,.478)][i]); var b := cam.global_position+cam.global_basis.x*(.30 if i==0 else -.30)+Vector3(0,-.62,.10); var y := b-a; var l := maxf(y.length(),.01); y/=l; var x := y.cross(Vector3.RIGHT if absf(y.x)<.9 else Vector3.UP).normalized()
 		u.global_transform=Transform3D(Basis(x,y*(l+.13),x.cross(y)),(a+b)*.5)
