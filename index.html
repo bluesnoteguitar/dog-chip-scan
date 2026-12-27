@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>掃到晶片了嗎？</title>
+<meta name="description" content="第一人稱 3D 小遊戲：狗會躲、會咬，飼主只會講風涼話，你要在時間內掃到寵物晶片。">
+<meta property="og:title" content="掃到晶片了嗎？">
+<meta property="og:description" content="狗會躲、會咬，飼主只會講風涼話。用瀏覽器直接玩。">
+<meta property="og:image" content="https://bluesnoteguitar.github.io/dog-chip-scan/cover.jpg">
+<link rel="icon" href="data:,">
+
+<style>
+html,body{margin:0;height:100%;background:#0b1113;color:#e9efee;overflow:hidden;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;touch-action:none}
+canvas{display:block;outline:none}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 9vh 7vw;box-sizing:border-box;background:linear-gradient(90deg,rgba(8,13,15,.92),rgba(8,13,15,.35) 60%,rgba(8,13,15,.15)),url(cover.jpg) center/cover}
+h1{font-size:clamp(34px,5vw,64px);margin:0 0 .3em}
+p{margin:.25em 0;font-size:18px;line-height:1.7;color:#c3d0ce;max-width:34em}
+#bar{width:min(420px,70vw);height:8px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:26px;overflow:hidden}
+#fill{height:100%;width:0;background:#1fa39b;transition:width .2s}
+#msg{font-size:16px;margin-top:10px;color:#e9efee}
+@media (orientation:portrait){#load{padding:0 8vw 9vh;background:linear-gradient(0deg,rgba(8,13,15,.96) 30%,rgba(8,13,15,.25) 75%),url(cover.jpg) 62% center/cover}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">你的瀏覽器不支援 canvas。</canvas>
+<div id="load">
+<h1>掃到晶片了嗎？</h1>
+<p>狗會躲、會咬，飼主只會講風涼話。</p>
+<p>電腦用滑鼠和鍵盤，手機用手指玩，直的橫的都可以。第一次要下載，之後打開會快很多。</p>
+<div id="bar"><div id="fill"></div></div>
+<div id="msg" role="status">載入中</div>
+</div>
+<script src="index.js"></script>
+<script>
+const cfg={"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":10569088,"index.wasm":38034280},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4},threads=false;
+const box=document.getElementById('load'),fill=document.getElementById('fill'),msg=document.getElementById('msg');
+if(matchMedia('(pointer: coarse)').matches){const go=()=>{const e=document.documentElement;if(!document.fullscreenElement&&e.requestFullscreen)e.requestFullscreen({navigationUI:'hide'}).catch(()=>{});};document.addEventListener('touchend',go,{once:true});}
+document.addEventListener('contextmenu',e=>e.preventDefault());
+// 畫布像素上限：電腦 1440 線、手機 800 線；遊戲會依實際幀數再調降
+const rdpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio'),phone=matchMedia('(pointer: coarse)').matches;let resQ=1;
+window.setRes=q=>{resQ=q;};
+Object.defineProperty(window,'devicePixelRatio',{configurable:true,get(){const r=rdpr.get.call(window),h=Math.max(1,Math.min(innerHeight,phone?innerWidth:1e9)*r);return r*Math.min(1,(phone?800:1440)/h)*resQ;}});
+const miss=Engine.getMissingFeatures({threads});
+if(miss.length){msg.textContent='這個瀏覽器無法執行遊戲，缺少：'+miss.join('、');}
+else{
+ // 檔案存進瀏覽器快取：同一版本第二次打開不用再下載
+ const V='bb790e3bd8',raw=window.fetch.bind(window);let store=null;
+ const ready=('caches' in window?caches.open('chipscan').then(c=>store=c).catch(()=>{}):Promise.resolve());
+ const get=async(u,o)=>{
+  await ready;const url=new URL(u,location.href),key=url.origin+url.pathname+'?v='+V;
+  if(!store)return raw(key,o);
+  try{const hit=await store.match(key);if(hit)return hit;}catch(e){}
+  const r=await raw(key,o);
+  if(r.ok){const c=r.clone();(async()=>{try{for(const k of await store.keys())if(new URL(k.url).pathname===url.pathname&&k.url!==key)await store.delete(k);await store.put(key,c);}catch(e){}})();}
+  return r;};
+ window.fetch=(u,o)=>{const s=typeof u==='string'?u:(u.url||''+u);return /\.(wasm|pck)$/.test(s.split('?')[0])?get(s,o):raw(u,o);};
+ const engine=new Engine(cfg);
+ // 背景下載第二包
+ const rest=async()=>{for(let n=0;n<6;n++){try{
+   await ready;const total=26426396,key=new URL('rest.pck?v='+V,location.href).href;let buf=null;
+   const hit=store&&await store.match(key).catch(()=>null);
+   if(hit)buf=new Uint8Array(await hit.arrayBuffer());
+   else{const r=await raw(key);if(!r.ok)throw 0;const rd=r.body.getReader();let p=0;buf=new Uint8Array(total);
+    for(;;){const{done,value}=await rd.read();if(done)break;buf.set(value,p);p+=value.length;window.restState=Math.min(99,Math.floor(p/total*99));}
+    if(p!==total)throw 0;}
+   if(buf.length!==total)throw 0;
+   engine.copyToFS('/tmp/rest.pck',buf);window.restState=100;
+   if(!hit&&store)try{for(const k of await store.keys())if(new URL(k.url).pathname===new URL(key).pathname)await store.delete(k);await store.put(key,new Response(buf));}catch(e){}
+   return;
+  }catch(e){window.restState=-1;await new Promise(k=>setTimeout(k,2000*(n+1)));}}};
+ engine.startGame({onProgress(c,t){if(t>0){fill.style.width=(c/t*100)+'%';msg.textContent=c<t?'下載中 '+Math.round(c/1048576)+' / '+Math.round(t/1048576)+' MB':'正在準備場景';}}})
+ .then(()=>{box.remove();document.getElementById('canvas').focus();rest();},e=>{msg.textContent='載入失敗：'+(e.message||e)+'。請重新整理再試一次。';});
+}
+</script>
+</body>
+</html>
+
