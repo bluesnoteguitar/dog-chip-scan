@@ -19,18 +19,15 @@ p{margin:.25em 0;font-size:18px;line-height:1.7;color:#c3d0ce;max-width:34em}
 #bar{width:min(420px,70vw);height:8px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:26px;overflow:hidden}
 #fill{height:100%;width:0;background:#1fa39b;transition:width .2s}
 #msg{font-size:16px;margin-top:10px;color:#e9efee}
-#turn{display:none;position:fixed;inset:0;z-index:5;background:#0b1113;color:#e9efee;align-items:center;justify-content:center;text-align:center;font-size:22px;line-height:1.8;padding:8vw;box-sizing:border-box}
-@media (pointer:coarse) and (orientation:portrait){#turn{display:flex}}
-@media (max-height:480px){#load{padding:0 0 6vh 6vw}h1{font-size:30px}p{font-size:15px;margin:.1em 0}#bar{margin-top:12px}}
+@media (orientation:portrait){#load{padding:0 8vw 9vh;background:linear-gradient(0deg,rgba(8,13,15,.96) 30%,rgba(8,13,15,.25) 75%),url(cover.jpg) 62% center/cover}}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">你的瀏覽器不支援 canvas。</canvas>
-<div id="turn">請把手機轉成橫向<br>如果沒有轉，先關掉螢幕旋轉鎖定</div>
 <div id="load">
 <h1>掃到晶片了嗎？</h1>
 <p>狗會躲、會咬，飼主只會講風涼話。</p>
-<p>電腦用滑鼠和鍵盤，手機請橫放、用手指玩。第一次要下載，之後打開會快很多。</p>
+<p>電腦用滑鼠和鍵盤，手機用手指玩，直的橫的都可以。第一次要下載，之後打開會快很多。</p>
 <div id="bar"><div id="fill"></div></div>
 <div id="msg" role="status">載入中</div>
 </div>
@@ -38,7 +35,7 @@ p{margin:.25em 0;font-size:18px;line-height:1.7;color:#c3d0ce;max-width:34em}
 <script>
 const cfg=$GODOT_CONFIG,threads=$GODOT_THREADS_ENABLED;
 const box=document.getElementById('load'),fill=document.getElementById('fill'),msg=document.getElementById('msg');
-if(matchMedia('(pointer: coarse)').matches){const go=()=>{const e=document.documentElement;if(!document.fullscreenElement&&e.requestFullscreen)e.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{});};document.addEventListener('touchend',go,{once:true});}
+if(matchMedia('(pointer: coarse)').matches){const go=()=>{const e=document.documentElement;if(!document.fullscreenElement&&e.requestFullscreen)e.requestFullscreen({navigationUI:'hide'}).catch(()=>{});};document.addEventListener('touchend',go,{once:true});}
 document.addEventListener('contextmenu',e=>e.preventDefault());
 // 畫布像素上限：電腦 1440 線、手機 800 線；遊戲會依實際幀數再調降
 const rdpr=Object.getOwnPropertyDescriptor(window,'devicePixelRatio'),phone=matchMedia('(pointer: coarse)').matches;let resQ=1;

@@ -16,10 +16,12 @@ func has(role: String) -> bool: return held.values().has(role)
 func buttons() -> Array:
 	var S := get_viewport_rect().size
 	if not m.qte.is_empty():
-		var c := Vector2(S.x-158,S.y-168)
-		return [["q0","",c+Vector2(0,-88),46.],["q1","",c+Vector2(88,0),46.],["q2","",c+Vector2(0,88),46.],["q3","",c+Vector2(-88,0),46.]]
+		var c := Vector2(S.x-158,S.y-168) if not m.tall else Vector2(S.x/2,S.y-166)
+		var g := 88. if not m.tall else 98.; var br := 46. if not m.tall else 54.
+		return [["q0","",c+Vector2(0,-g),br],["q1","",c+Vector2(g,0),br],["q2","",c+Vector2(0,g),br],["q3","",c+Vector2(-g,0),br]]
+	var px := 420. if not m.tall else 54.; var pg := 84. if not m.tall else 80.
 	return [["pet","安撫",Vector2(S.x-78,S.y-78),56.],["back","縮手",Vector2(S.x-196,S.y-62),46.],["hold","抱住",Vector2(S.x-70,S.y-196),48.],["treat","零食",Vector2(S.x-176,S.y-166),38.],["muz","嘴套",Vector2(S.x-60,S.y-296),38.],["none","無晶片",Vector2(S.x-154,S.y-258),38.],
-		["stand","站姿",Vector2(420,S.y-50),36.],["sit","坐姿",Vector2(504,S.y-50),36.],["lat","側躺",Vector2(588,S.y-50),36.],["pause","暫停",Vector2(S.x/2+112,50),30.]]
+		["stand","站姿",Vector2(px+pg*0,S.y-50),36.],["sit","坐姿",Vector2(px+pg*1,S.y-50),36.],["lat","側躺",Vector2(px+pg*2,S.y-50),36.],["pause","暫停",Vector2(S.x/2+112,50) if not m.tall else Vector2(S.x-46,56),30.]]
 func handle(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
@@ -34,7 +36,7 @@ func handle(ev: InputEvent) -> void:
 	elif ev is InputEventScreenDrag:
 		var r: String=held.get(ev.index,"")
 		if r=="drag" and m.qte.is_empty():
-			var S := get_viewport_rect().size; m.cur=(m.cur+ev.relative*1.2).clamp(Vector2(20,20),S-Vector2(20,20))
+			m.cur=m.clamp_cur(m.cur+ev.relative*1.2)
 		elif not m.qte.is_empty() and r in ["swipe","drag"]:
 			if r=="drag": held[ev.index]="swipe"; start[ev.index]=ev.position
 			_swipe(ev.position-start[ev.index],ev.index)

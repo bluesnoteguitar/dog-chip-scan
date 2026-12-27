@@ -21,11 +21,47 @@ var scanning := false; var petting := false; var cur := Vector2(800,450); var re
 var cam: Camera3D; var camx := 0.; var hand: Node3D; var lhand: Node3D; var hpos := Vector3(.3,1.2,.45); var hvel := 0.; var hvis := Vector3(.3,1.2,.45); var hn := Vector3.UP; var hdepth := .8; var lpos := Vector3(-.45,.95,.75); var retract := 0.; var recoil := 0.
 var led: OmniLight3D; var hud: Control; var menu: Control; var players := {}; var pant_p: AudioStreamPlayer3D; var shells := 20; var trauma := 0.; var env := ""; var env_sel := "tour"; var env_node: Node3D; var wenv: Environment; var amb: AudioStreamPlayer; var need := 0; var asks := 0; var next_chat := 8.; var bag: Array=[]; var muzzle_t := 0.; var who := "m1"; var order_w: Array=[]; var obites := 0; var total_ob := 0; var post_w := ""; var post_wt := 0.; var thought := ""; var thought_t := 0.; var vol := 1; var vp: AudioStreamPlayer3D; var teach_post := "stand"; var qte := {}; var dodges := 0; var slow := 1.; var qflash := 0.; var duck := 0.; var lcd_t := 0.; var rv: AudioEffectReverb; var auto := ""; var done_t := 0.; var ui: CanvasLayer; var lp: SubViewport
 
+# 手機直式／橫式：依視窗比例切換版面，轉手機時即時重排
+var tall := false; var cur_card: Control
+func _fit_screen() -> void:
+	var w := get_window(); var t := w.size.y>w.size.x; var want := Vector2i(560,996) if t else Vector2i(996,560)
+	if w.content_scale_size==want and tall==t: return
+	var old := get_viewport().get_visible_rect().size; var rel := cur/old
+	tall=t; w.content_scale_size=want; var s := get_viewport().get_visible_rect().size
+	cur=clamp_cur(rel*s if mode=="play" else s*Vector2(.6,.5))
+	if cam: cam.fov=_fov(0.)
+	if pad: pad.held.clear(); pad.start.clear()
+	if is_instance_valid(cur_card): _lay_card.call_deferred(cur_card)
+func _fov(zo: float) -> float:
+	var v := get_viewport().get_visible_rect().size
+	return 58.-15.*zo if not tall else rad_to_deg(2.*atan(tan(deg_to_rad((56.-10.*zo)*.5))*v.y/v.x))
+func clamp_cur(p: Vector2) -> Vector2:
+	var s := get_viewport().get_visible_rect().size
+	return p.clamp(Vector2(20,232),s-Vector2(20,352)) if tall else p.clamp(Vector2(20,20),s-Vector2(20,20))
+func _lay_card(p: Control) -> void:
+	if not is_instance_valid(p) or p.is_queued_for_deletion(): return
+	for l: Control in p.find_children("*","Label",true,false):
+		if l.has_meta("wrap"): (l as Label).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if tall else TextServer.AUTOWRAP_OFF
+	for f: Control in p.find_children("*","HFlowContainer",true,false):
+		var w := 0.; var k := 0
+		for c: Control in f.get_children(): w+=c.get_combined_minimum_size().x; k+=1
+		f.custom_minimum_size.x=0. if tall else w+maxf(k-1,0)*f.get_theme_constant("h_separation")+1
+	if p is PanelContainer:
+		var sb: StyleBoxFlat=p.get_theme_stylebox("panel"); var mg := 26. if tall else 44.; sb.content_margin_left=mg; sb.content_margin_right=mg; sb.content_margin_top=24. if tall else 34.; sb.content_margin_bottom=28. if tall else 36.
+	p.size=Vector2.ZERO
+	if tall:
+		p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); p.grow_vertical=Control.GROW_DIRECTION_BEGIN; var e := 16. if p is PanelContainer else 40.
+		p.offset_left=e; p.offset_right=-e; p.offset_bottom=-20. if p is PanelContainer else -56.; p.offset_top=p.offset_bottom
+	else:
+		p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT); p.grow_vertical=Control.GROW_DIRECTION_BOTH; p.grow_horizontal=Control.GROW_DIRECTION_END
+		p.offset_left=(34 if touch else 80) if p is PanelContainer else (50 if touch else 100); p.offset_right=p.offset_left
+func flow(sep: int) -> HFlowContainer:
+	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation",sep); h.add_theme_constant_override("v_separation",10); return h
 func _ready() -> void:
 	if OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 1 : 0",true)).begins_with("1"): touch=true
 	if web: shells=12
 	if touch: # 手機：介面放大、降低 3D 解析度與毛髮層數
-		shells=6; get_viewport().positional_shadow_atlas_size=1024; var win := get_window(); win.content_scale_size=Vector2i(996,560); get_viewport().msaa_3d=Viewport.MSAA_DISABLED
+		shells=6; get_viewport().positional_shadow_atlas_size=1024; _fit_screen(); get_window().size_changed.connect(_fit_screen); get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 	more=not web or ResourceLoader.exists("res://assets/dog_tiger.glb")
 	randomize(); _world(); _hands(); _audio()
 	ui=CanvasLayer.new(); add_child(ui); hud=load("res://hud.gd").new(); hud.m=self; ui.add_child(hud)
@@ -116,6 +152,14 @@ func set_env(n: String) -> void:
 	var rp := ReflectionProbe.new(); rp.position=ps; rp.size=sz; rp.box_projection=true; rp.interior=true; rp.ambient_mode=ReflectionProbe.AMBIENT_DISABLED; rp.update_mode=ReflectionProbe.UPDATE_ONCE; rp.enable_shadows=false; rp.cull_mask=0xFFFFF; if not touch: env_node.add_child(rp)
 	if amb: amb.stream=players["amb_"+n]; amb.play()
 
+# 直式畫面看得到更下面：補上手肘到肩膀的袖子，免得露出斷口
+var uparm: Array=[]; var arm_dn := .45
+func _uparm_tick() -> void:
+	for i in 2:
+		var u: MeshInstance3D=uparm[i]; var h: Node3D=[hand,lhand][i]; u.visible=tall and h.visible
+		if not u.visible: continue
+		var a: Vector3=h.global_transform*([Vector3(.116,-.004,.700),Vector3(-.048,.008,.478)][i]); var b := cam.global_position+cam.global_basis.x*(.30 if i==0 else -.30)+Vector3(0,-.62,.10); var y := b-a; var l := maxf(y.length(),.01); y/=l; var x := y.cross(Vector3.RIGHT if absf(y.x)<.9 else Vector3.UP).normalized()
+		u.global_transform=Transform3D(Basis(x,y*(l+.13),x.cross(y)),(a+b)*.5)
 func _hands() -> void:
 	hand=Node3D.new(); add_child(hand); lhand=Node3D.new(); add_child(lhand)
 	var glove := StandardMaterial3D.new(); glove.albedo_color=Color(.10,.24,.55); glove.roughness=.55; glove.metallic_specular=.35
@@ -130,6 +174,8 @@ func _hands() -> void:
 			elif n=="LCD":
 				lp=SubViewport.new(); lp.size=Vector2i(320,260); lp.render_target_update_mode=SubViewport.UPDATE_ONCE; add_child(lp); var c: Control=load("res://lcd.gd").new(); c.m=self; lp.add_child(c)
 				var lm := StandardMaterial3D.new(); lm.albedo_texture=lp.get_texture(); lm.emission_enabled=true; lm.emission_texture=lp.get_texture(); lm.emission_energy_multiplier=.18; lm.roughness=.15; mi.material_override=lm
+	for i in 2:
+		var u := MeshInstance3D.new(); var cp := CapsuleMesh.new(); cp.radius=.066; cp.height=1.; cp.radial_segments=24; cp.rings=6; u.mesh=cp; var um: StandardMaterial3D=sl.duplicate(); um.uv1_world_triplanar=false; u.material_override=um; u.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; u.visible=false; add_child(u); uparm.append(u)
 	led=OmniLight3D.new(); led.position=Vector3(0,.03,-.03); led.omni_range=.13; led.light_energy=0; led.light_color=Color(.3,1,.5); hand.add_child(led)
 
 const VAR := {"growl":["growl1","growl2","growl3"],"bark":["bark1","bark2","bark3"],"claws":["claws","claws2"],"cloth":["cloth","cloth2"],"whine":["whine","whine2","yelp"],"snarl":["snarl_bite1","snarl_bite2"]}
@@ -192,7 +238,7 @@ func start(i: int) -> void:
 	spawn(i); mode="play"
 	if menu: menu.queue_free(); menu=null
 	if auto=="": Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if web else Input.MOUSE_MODE_CAPTURED
-	cur=get_viewport().get_visible_rect().size*Vector2(.62,.62); speak("飼主：「%s。」" % case_.note)
+	cur=clamp_cur(get_viewport().get_visible_rect().size*(Vector2(.62,.5) if tall else Vector2(.62,.62))); speak("飼主：「%s。」" % case_.note)
 	need=case_.need
 	if need>0: dog.held=false; dog.grip=0; owner_.set_stance(["cross","phone"].pick_random()); owner_.blend=1.; dog.dodge_cool=.5
 func speak(t: String, d := 3.2) -> void:
@@ -354,12 +400,14 @@ func _process(dt: float) -> void:
 	# camera
 	var v := get_viewport().get_visible_rect().size; var n := (cur/v-Vector2(.5,.5)) if play else Vector2(sin(time*.15)*.2,0)
 	if play and auto=="" and qte.is_empty(): camx=clampf(camx+Input.get_axis("ui_left","ui_right")*dt*.0+(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)))*dt*.8,-.62,.55)
-	var tgt := Vector3(camx,1.66+sin(time*1.3)*.003,.82-absf(camx)*.18); cam.position=cam.position.lerp(tgt,1-exp(-8*dt))
+	var tgt := Vector3(camx,1.66+sin(time*1.3)*.003,.82-absf(camx)*.18+(.16 if tall else 0.)); cam.position=cam.position.lerp(tgt,1-exp(-8*dt))
 	var hh: float=(dog.FD[dog.kind][1]+dog.rest["chest"].origin.y)*dog.scl
-	cam.look_at(Vector3(({"menu":-.42,"end":-.50,"teach":-.46,"result":-.36}.get(mode,-.10))+camx*.12+n.x*.16,.86+hh*.62-n.y*.12-dog.lat*.10,-.20)); var zo := 1.-clampf((slow-.16)/.84,0,1)
+	var up := 0. if not tall else (.10 if play else .42)
+	cam.look_at(Vector3(({"menu":-.42,"end":-.50,"teach":-.46,"result":-.36}.get(mode,-.10))*(0.25 if tall and not play else 1.)+camx*.12+n.x*(.42 if tall else .16),.86-up+hh*.62-n.y*.12-dog.lat*.10,-.20)); var zo := 1.-clampf((slow-.16)/.84,0,1)
 	if play and zo>.01:
 		var foc := dog.nose().lerp(hvis if dog.tgt=="hand" else owner_.hand_pt(),.4); cam.quaternion=cam.quaternion.slerp(cam.global_transform.looking_at(foc).basis.get_rotation_quaternion(),zo*.65)
-	cam.fov=58.-15.*zo; cam.rotate_object_local(Vector3.BACK,(randf()-.5)*.05*trauma*trauma); cam.rotate_object_local(Vector3.RIGHT,(randf()-.5)*.05*trauma*trauma)
+	cam.fov=_fov(zo); if tall: cam.rotate_object_local(Vector3.RIGHT,-.20*zo)
+	cam.rotate_object_local(Vector3.BACK,(randf()-.5)*.05*trauma*trauma); cam.rotate_object_local(Vector3.RIGHT,(randf()-.5)*.05*trauma*trauma)
 
 func _play(dt: float) -> void:
 	left-=dt
@@ -420,6 +468,7 @@ func _move_hands(dt: float, play: bool) -> void:
 		hdepth=lerpf(hdepth,o.distance_to(hit.p),1-exp(-18*dt)); hit.n.y=maxf(hit.n.y,-.1); tn=(hit.n+Vector3(0,.35,.12)).normalized(); tp=hit.p+tn*(.020+fur*.25)
 	else:
 		tp=o+d*clampf(hdepth,.55,1.); tp.y=maxf(tp.y,.90); tp.z=maxf(tp.z,-.30)
+		if tall: tp=o+d*clampf(hdepth,.78,1.05); tp.y=clampf(tp.y,.93,1.30); tp.z=clampf(tp.z,-.30,.30)
 	var home := Vector3(.34+camx,1.10,.50); var rt := tp
 	if not play or petting: rt=home
 	if petting: rt=Vector3(.42+camx,1.12,.42)
@@ -430,7 +479,8 @@ func _move_hands(dt: float, play: bool) -> void:
 	if hit.is_empty() and done_t<=0 or not play or petting: tn=Vector3(-.1,1,.25).normalized()
 	hn=hn.lerp(tn,1-exp(-10*dt)).normalized()
 	hn.y=maxf(hn.y,.22); hn=hn.normalized()
-	var z := Vector3(.42,-.45,1.) if done_t<=0 or chip_id=="" else cam.global_basis*Vector3(.25,-.75,.6); z=(z-hn*z.dot(hn)).normalized()
+	arm_dn=lerpf(arm_dn,(.45 if not tall else (.62 if not hit.is_empty() else 1.15)),1-exp(-8*dt))
+	var z := Vector3(.42,-arm_dn,1.) if done_t<=0 or chip_id=="" else cam.global_basis*Vector3(.25,-.75,.6); z=(z-hn*z.dot(hn)).normalized()
 	hand.global_transform=Transform3D(Basis(hn.cross(z),hn,z).orthonormalized(),hvis+hn*.012+Vector3(0,sin(time*2.1)*.0012,0)); led.light_energy=(.05+.05*sin(time*20)) if scanning else (.4 if chip_id!="" and done_t>0 else 0.)
 	# left hand
 	if mode=="teach" or mode=="end": hand.visible=false; lhand.visible=false
@@ -441,6 +491,7 @@ func _move_hands(dt: float, play: bool) -> void:
 	elif dog.treat_t>1.6: lt=dog.nose()+Vector3(-.03,-.075,.10); ln=Vector3(0,-1,.1)
 	lpos=lpos.lerp(lt,1-exp(-9*dt)); var lz := Vector3(-.45,-.1,1.); lz=(lz-ln*lz.dot(ln)).normalized(); var tb := Basis(ln.cross(lz),ln,lz).orthonormalized()
 	lhand.global_transform=Transform3D(lhand.global_basis.orthonormalized().slerp(tb,1-exp(-9*dt)),lpos)
+	_uparm_tick()
 
 # ---------- menus
 func box(bg: Color) -> StyleBoxFlat:
@@ -452,16 +503,18 @@ func btn(t: String, f: Callable, main := true) -> Button:
 func card(title: String, lines: Array, btns: Array, sel := 0) -> VBoxContainer:
 	if menu: menu.queue_free()
 	menu=Control.new(); menu.set_anchors_preset(Control.PRESET_FULL_RECT); ui.add_child(menu); var p := PanelContainer.new(); var sb := box(Color(.03,.05,.06,.86)); sb.content_margin_left=44; sb.content_margin_right=44; sb.content_margin_top=34; sb.content_margin_bottom=36; sb.set_corner_radius_all(14); p.add_theme_stylebox_override("panel",sb); menu.add_child(p)
-	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT); p.grow_vertical=Control.GROW_DIRECTION_BOTH; p.grow_horizontal=Control.GROW_DIRECTION_END; p.offset_left=80 if not touch else 34; p.offset_right=p.offset_left
+	cur_card=p; _lay_card.call_deferred(p)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation",13); p.add_child(v); v.add_child(lab(title,42))
-	for l in lines: v.add_child(lab(l,21,Color(.82,.88,.87)))
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation",14); v.add_child(h)
+	for l in lines: var q := lab(l,21,Color(.82,.88,.87)); q.set_meta("wrap",1); v.add_child(q)
+	var h := flow(14); v.add_child(h)
 	for b in btns: h.add_child(btn(b[0],b[1],b==btns[sel]))
 	return v
 func opt(v: VBoxContainer, name_: String, items: Array, sel: Variant, f: Callable) -> void:
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation",10); var l := lab(name_,19); l.custom_minimum_size.x=110; h.add_child(l)
+	var h := flow(10); var l := lab(name_,19); l.custom_minimum_size.x=110 if not tall else 94; h.add_child(l)
 	for q in items:
 		var b := btn(q[0],func(): f.call(q[1]); show_menu(); if more_do.is_valid(): _gate(more_do,false),q[1]==sel); b.add_theme_font_size_override("font_size",18); h.add_child(b)
+		if tall:
+			for s in ["normal","hover","pressed"]: var x: StyleBoxFlat=b.get_theme_stylebox(s); x.content_margin_left=12; x.content_margin_right=12
 	v.add_child(h)
 func _pick_env(x: String) -> void:
 	if not more and x!="tour" and x!="clinic":
@@ -471,7 +524,7 @@ func _pick_env2(x: String) -> void: env_sel=x; spawn(0); show_menu()
 func show_menu() -> void:
 	mode="menu"; results=[]; hp=3; total_bites=0; total_ob=0; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	var v := card("掃到晶片了嗎？",["五隻狗、五位飼主，沒有一個好搞。","慢慢貼著毛移動掃描器，找出 15 碼晶片號碼。"],[["開始看診",func(): order_w=[]; start(0)],["保定教學",func(): teach("stand")],["離開",func(): get_tree().quit()]].slice(0,2 if web else 3))
-	if touch: v.add_theme_constant_override("separation",10); (v.get_child(v.get_child_count()-1) as HBoxContainer).add_child(btn("操作說明",how_to,false))
+	if touch: v.add_theme_constant_override("separation",10); (v.get_child(v.get_child_count()-1) as Container).add_child(btn("操作說明",how_to,false))
 	var gr := GridContainer.new(); gr.columns=4; gr.visible=not touch; gr.add_theme_constant_override("h_separation",22); gr.add_theme_constant_override("v_separation",7)
 	for k in [["滑鼠","移動掃描器"],["左鍵","按住掃描"],["右鍵","按住安撫"],["空白鍵","把手縮回來"],["E","拜託飼主抱住"],["1 / 2 / 3","站姿 / 坐姿 / 側躺"],["M","戴嘴套"],["F","給零食，每隻 3 份"],["A / D","左右移動"],["N","判定無晶片"],["W A S D","閃咬指令（方向鍵也行）"],["Esc","暫停"],["F11","切換全螢幕"],["",""]]:
 		gr.add_child(lab(k[0],19,Color(1,.86,.55))); gr.add_child(lab(k[1],19))
@@ -497,22 +550,23 @@ func tribute() -> void:
 	spawn(0); mode="end"; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE; dog.held=true; dog.set_post("sit"); owner_.set_stance("hold","sit")
 	if menu: menu.queue_free()
 	menu=Control.new(); menu.set_anchors_preset(Control.PRESET_FULL_RECT); ui.add_child(menu)
-	var g := Gradient.new(); g.set_color(0,Color(.02,.03,.04,.94)); g.set_color(1,Color(.02,.03,.04,0.)); var gt := GradientTexture2D.new(); gt.gradient=g; gt.fill_from=Vector2(.30,0); gt.fill_to=Vector2(.72,0)
+	var g := Gradient.new(); g.set_color(0,Color(.02,.03,.04,.94)); g.set_color(1,Color(.02,.03,.04,0.)); var gt := GradientTexture2D.new(); gt.gradient=g; gt.fill_from=Vector2(0,.62) if tall else Vector2(.30,0); gt.fill_to=Vector2(0,.24) if tall else Vector2(.72,0)
 	var bg := TextureRect.new(); bg.texture=gt; bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; bg.mouse_filter=Control.MOUSE_FILTER_IGNORE; menu.add_child(bg)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation",9); menu.add_child(v); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT); v.grow_vertical=Control.GROW_DIRECTION_BOTH; v.offset_left=100 if not touch else 50
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation",9); menu.add_child(v); cur_card=v; _lay_card.call_deferred(v)
 	if touch: v.add_theme_constant_override("separation",3)
 	var tw := menu.create_tween(); tw.tween_interval(.5)
 	for x in THANKS:
-		var l := lab(x[0],int(x[1]*(.76 if touch else 1.)),x[2]); v.add_child(l)
+		var l := lab(x[0],int(x[1]*((.92 if tall else .76) if touch else 1.)),x[2]); v.add_child(l)
 		if x[0]=="": l.custom_minimum_size.y=x[1]*.3; continue
 		l.modulate.a=0; tw.tween_property(l,"modulate:a",1.,.75); tw.tween_interval(.30)
 	var sp := Control.new(); sp.custom_minimum_size.y=16; v.add_child(sp)
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation",14); v.add_child(h); h.modulate.a=0
+	var h := flow(14); v.add_child(h); h.modulate.a=0
 	h.add_child(btn("再來一次",func(): hp=3; total_bites=0; results=[]; order_w=[]; start(0))); h.add_child(btn("回主選單",func(): spawn(0); show_menu(),false)); tw.tween_property(h,"modulate:a",1.,.6)
 func _result() -> void:
 	mode="result"; Input.mouse_mode=Input.MOUSE_MODE_VISIBLE; var r: Dictionary=results[-1]
 	if hp<=0: card("今天先到這裡",["被咬三次，看診中止。","真的被咬：立刻用肥皂和清水沖洗傷口 15 分鐘，","再盡快就醫，由醫師評估破傷風與狂犬病暴露後處置。"],[["重新開始",func(): hp=3; total_bites=0; results=[]; order_w=[]; start(0)],["回主選單",func(): spawn(0); show_menu()]]); return
 	var T0 := ["結果：%s" % r.why,"用時 %.0f 秒　　你被咬 %d 次　　飼主被咬 %d 次　　成功閃避 %d 次　　得分 %d" % [r.t,r.b,r.o,r.d,r.s]]
+	if tall: T0[1]=T0[1].replace("　　成功","\n成功")
 	if r.ok and chip>0: T0.append("晶片位移到「%s」，所以一定要全身掃。" % dog.spots()[chip][0])
 	elif r.ok and chip<0: T0.append("確認沒有晶片，可以幫牠植入並登記了。")
 	if r.o>0: T0.append("飼主被咬也要沖洗 15 分鐘並就醫，記得留下咬傷紀錄。")
