@@ -409,6 +409,9 @@ func _process(dt: float) -> void:
 	cam.fov=_fov(zo); if tall: cam.rotate_object_local(Vector3.RIGHT,-.20*zo)
 	cam.rotate_object_local(Vector3.BACK,(randf()-.5)*.05*trauma*trauma); cam.rotate_object_local(Vector3.RIGHT,(randf()-.5)*.05*trauma*trauma)
 
+var near_i := -1
+const RNG := [.088,.076,.112,.076,.088,.100] # 背側與遠側比較難貼準，容許距離放寬
+func rng(i: int) -> float: return RNG[i]+(dog.lat*.045 if i in [0,4,5] else 0.) # 側躺時背朝飼主，手只能停在上緣
 func _play(dt: float) -> void:
 	left-=dt
 	if left<=0: finish("時間到",false); return
@@ -437,15 +440,18 @@ func _play(dt: float) -> void:
 	var was := scanning
 	if auto=="": scanning=(pad.has("drag") if touch else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) and not petting and retract<.4 and muzzle_t<=0 and qte.is_empty()
 	if scanning and not was: sfx("beep_start",Vector3.INF,-6)
+	var ant := hvis-hn*.03; var sp := dog.spots(); near_i=-1; var nd := 9.
+	for i in 6: # 掃描圖上會亮出目前貼著的部位
+		var e: float=ant.distance_to(dog.attach(sp[i][1],sp[i][2]))
+		if e<rng(i) and e<nd and not (i==2 and dog.lat>.5): nd=e; near_i=i
 	if scanning:
-		var ant := hvis-hn*.03; var sp := dog.spots()
 		for i in 6:
 			var d: float=ant.distance_to(dog.attach(sp[i][1],sp[i][2]))
 			if i==2 and dog.lat>.5: continue
-			if d<.072+(.025 if i==2 else 0.):
+			if d<rng(i):
 				if hvel>.5: toofast=1.
 				else:
-					cover[i]=minf(1,cover[i]+dt*(.52 if d<.055 or i==2 else .42))
+					cover[i]=minf(1,cover[i]+dt*(.52 if d<rng(i)*.78 else .42))
 					if i==chip and cover[i]>=1.: found(); return
 func found() -> void:
 	chip_id="900%02d??????%04d" % [randi()%100,randi()%10000]; sfx("beep_ok"); finish("晶片 "+chip_id,true)
@@ -459,6 +465,7 @@ func finish(why: String, ok: bool) -> void:
 
 func _move_hands(dt: float, play: bool) -> void:
 	var o := cam.global_position; var d := cam.project_ray_normal(cur); var hit := dog.ray(o,d) if play else {}
+	if play and hit.is_empty(): hit=dog.wrap(o,d)
 	if auto=="": petting=play and (pad.has("pet") if touch else Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) and done_t<=0 and retract<.4 and qte.is_empty()
 	var back: bool = play and qte.is_empty() and ((pad.has("back") if touch else Input.is_physical_key_pressed(KEY_SPACE)) if auto=="" else get_meta("back",false))
 	retract=move_toward(retract,1. if back or recoil>.55 else 0.,dt*(8. if back or recoil>.55 else 3.2))
@@ -481,6 +488,9 @@ func _move_hands(dt: float, play: bool) -> void:
 	hn.y=maxf(hn.y,.22); hn=hn.normalized()
 	arm_dn=lerpf(arm_dn,(.45 if not tall else (.62 if not hit.is_empty() else 1.15)),1-exp(-8*dt))
 	var z := Vector3(.42,-arm_dn,1.) if done_t<=0 or chip_id=="" else cam.global_basis*Vector3(.25,-.75,.6); z=(z-hn*z.dot(hn)).normalized()
+	if done_t<=0: # 手肘不能低於桌面
+		var lo := clampf((dog.global_position.y+.085-hvis.y)/.70,-1.,.6)
+		if z.y<lo: var fl := Vector2(z.x,z.z).normalized()*sqrt(1.-lo*lo); z=Vector3(fl.x,lo,fl.y); hn=(hn-z*hn.dot(z)).normalized()
 	hand.global_transform=Transform3D(Basis(hn.cross(z),hn,z).orthonormalized(),hvis+hn*.012+Vector3(0,sin(time*2.1)*.0012,0)); led.light_energy=(.05+.05*sin(time*20)) if scanning else (.4 if chip_id!="" and done_t>0 else 0.)
 	# left hand
 	if mode=="teach" or mode=="end": hand.visible=false; lhand.visible=false
@@ -533,7 +543,7 @@ func show_menu() -> void:
 	opt(v,"毛髮細緻度",([["低",3],["中",6],["高",12]] if touch else ([["低",10],["中",20],["高",32]] if not web else [["低",7],["中",12],["高",20]])),shells,func(x): shells=x; spawn(0))
 	opt(v,"飼主音量",[["關",-1],["一般",0],["大聲",1]],vol,func(x): vol=x)
 func how_to() -> void:
-	card("手機操作",["手指在畫面上拖曳：移動掃描器，按著就會掃描。","慢慢移、貼著毛，太快讀不到。","右側按鈕：按住「安撫」可以讓狗放鬆，","飼主鬆手就點「抱住」拜託他。","下方按鈕：換站姿、坐姿、側躺。","狗撲過來時：照指令方向滑動螢幕，或點方向鍵。"],[["知道了",show_menu]])
+	card("手機操作",["手指在畫面上拖曳：移動掃描器，按著就會掃描。","慢慢移、貼著毛，太快讀不到。","往上推過狗背，掃描器會翻到正上方和另一側。","右側按鈕：按住「安撫」可以讓狗放鬆，","飼主鬆手就點「抱住」拜託他。","下方按鈕：換站姿、坐姿、側躺。","狗撲過來時：照指令方向滑動螢幕，或點方向鍵。"],[["知道了",show_menu]])
 const TEACH := {
  "stand":["站姿保定",["一手從脖子下方繞過去，環住頭部，","讓牠的頭貼著你的胸口，咬不到人。","另一手從腹部下方往上托，不讓牠坐下。","狗的身體整個靠在你身上。","","掃描：六個部位都掃得到，但狗最容易閃躲。"]],
  "sit":["坐姿保定",["一手從脖子下方環住頭部，跟站姿一樣。","另一手環住後半身，不讓牠站起來。","讓牠的背和側面靠在你身上。","","掃描：六個部位都掃得到，比站姿穩定。"]],

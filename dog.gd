@@ -152,6 +152,22 @@ func ray(o: Vector3, d: Vector3) -> Dictionary:
 		t+=m*.95
 		if t>2.2: break
 	return best
+# 視線越過狗背時：讓掃描器順著身體表面翻到正上方與另一側（越往上推，翻得越過去）
+const WRAP_D := .15
+func wrap(o: Vector3, d: Vector3) -> Dictionary:
+	var bm := 9.; var bc: Array=[]; var bp := Vector3.ZERO; var bq := Vector3.ZERO
+	for c in caps():
+		if c[3]=="head": continue
+		var pr := Geometry3D.get_closest_points_between_segments(o,o+d*2.2,c[0],c[1]); var m: float=pr[0].distance_to(pr[1])-c[2]
+		if m<bm: bm=m; bc=c; bp=pr[0]; bq=pr[1]
+	if bm>WRAP_D+.09: return {}
+	var n0 := (bp-bq).normalized()
+	if n0.y<.30: return {}
+	var ax: Vector3=(bc[1]-bc[0]).normalized(); var f := d-n0*d.dot(n0); f-=ax*f.dot(ax)
+	if f.length()<.05: return {}
+	var th := deg_to_rad(lerpf(58.,24.,lat))*smoothstep(0.,1.,clampf(bm/WRAP_D,0.,1.)*.5)*2. if bm<WRAP_D else deg_to_rad(lerpf(58.,24.,lat))
+	var n := (n0*cos(th)+f.normalized()*sin(th)).normalized()
+	return {"p":bq+n*bc[2],"n":n,"part":bc[3]}
 func dist_to(p: Vector3) -> float:
 	var m := 9.0
 	for c in caps(): m=minf(m,p.distance_to(Geometry3D.get_closest_point_to_segment(p,c[0],c[1]))-c[2])

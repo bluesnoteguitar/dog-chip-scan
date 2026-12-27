@@ -69,7 +69,8 @@ func _draw() -> void:
 		var v: float=m.cover[i]; var col := Color(.3,.9,.55) if v>=1. else Color(1,1,1,.35)
 		draw_circle(q+pp[i],8,Color(0,0,0,.4)); draw_arc(q+pp[i],9,-PI/2,-PI/2+TAU*maxf(v,.001),20,col,4.)
 		if v>=1.: draw_circle(q+pp[i],5,col)
-	txt(Vector2(42,S.y-36),"上方為遠側，下方為你這一側",14,Color(.7,.75,.75))
+		if i==m.near_i and v<1.: draw_circle(q+pp[i],6,Color(1,.85,.35)); draw_arc(q+pp[i],15+2.*sin(m.time*8),0,TAU,24,Color(1,.85,.35,.9),2.5)
+	txt(Vector2(42,S.y-36),"往上推過狗背，可掃到另一側",14,Color(.7,.75,.75))
 	draw_set_transform(Vector2.ZERO)
 	var ks := ["左鍵 掃描　右鍵 安撫　空白 縮手　F 零食　M 嘴套　N 判定無晶片","E 拜託飼主抱住　1 站姿　2 坐姿　3 側躺　A/D 移動　WASD 閃咬"]
 	if not m.touch: panel(Rect2(S.x-590,S.y-84,566,62))
